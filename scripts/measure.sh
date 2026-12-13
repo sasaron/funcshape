@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 out=$(CDPATH= cd -- "$out" && pwd)
 
-go build -o "$work/funcshape" "$root/cmd/funcshape"
+(cd "$root" && go build -o "$work/funcshape" ./cmd/funcshape)
 git clone --quiet --depth 1 --branch "$tag" https://github.com/kubernetes/client-go "$work/client-go" 2>/dev/null
 
 # measure <name> <dir> <pattern>
