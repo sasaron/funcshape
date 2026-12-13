@@ -41,7 +41,7 @@ A rule that depends on one code base's naming, such as "a function named `lock*`
 
 ## Measured on other code
 
-Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/measure.sh) on Go 1.27.3 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages; cgo files are inspected):
+Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/measure.sh) on Go 1.27.3 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages):
 
 | | wholeguard | namedshadow | unitresult |
 | --- | --- | --- | --- |

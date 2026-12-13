@@ -43,7 +43,7 @@ Not reported:
 - a statement other than `return` after the `if`, or a statement other than `var` before it
 - an `if` with `else` (revive's `early-return` covers that)
 - an `if` body of `short-stmts` statements or fewer
-- a condition that compares a value implementing `error` with `nil`: `if err != nil { ... }` opens an error branch, not a guard around the work
+- a condition `x != nil` where `x` implements `error`: `if err != nil { ... }` opens an error branch, not a guard around the work. `if err == nil { ... }` is reported
 - an `if` body that ends with its own `return` or a call to the built-in `panic` while the final `return` calls a function: the `if` handles one case and the final `return` the other, as in `if src != nil { ...; return b, nil }; return os.ReadFile(name)`
 - a function without a final `return`, where the `if` is the last statement (revive's `early-return` with `allowJump` covers that)
 
