@@ -55,7 +55,7 @@ func newAnalyzer(s *Settings) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name:  name,
 		Doc:   "reports := declarations that shadow a named result of the enclosing function",
-		URL:   "https://github.com/sasaron/funcshape#namedshadow",
+		URL:   "https://github.com/sasaron/funcshape/blob/main/docs/analyzers.md#namedshadow",
 		Flags: *flag.NewFlagSet(name, flag.ExitOnError),
 		Run:   func(pass *analysis.Pass) (any, error) { run(pass, s); return nil, nil },
 	}

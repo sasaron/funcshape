@@ -57,7 +57,7 @@ func newAnalyzer(s *Settings) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name:  name,
 		Doc:   "reports named functions that return (struct{}, error)",
-		URL:   "https://github.com/sasaron/funcshape#unitresult",
+		URL:   "https://github.com/sasaron/funcshape/blob/main/docs/analyzers.md#unitresult",
 		Flags: *flag.NewFlagSet(name, flag.ExitOnError),
 		Run:   func(pass *analysis.Pass) (any, error) { run(pass, s); return nil, nil },
 	}
