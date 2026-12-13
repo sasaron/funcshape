@@ -26,8 +26,8 @@ funcshape does not:
 
 ## Requirements
 
-- Go 1.27 or later
-- For the plugins: golangci-lint v2 with `golangci-lint custom` (tested with v2.16.0)
+- Go 1.26 or later
+- For the plugins: golangci-lint v2 with `golangci-lint custom` (tested with v2.15.0 and v2.16.0)
 
 ## Install
 
@@ -55,7 +55,7 @@ version: v2.16.0
 plugins:
   - module: github.com/sasaron/funcshape
     import: github.com/sasaron/funcshape/pkg/plugin
-    version: v0.1.0
+    version: v0.1.1
 ```
 
 and enable them by name in `.golangci.yml`:

@@ -42,7 +42,7 @@ version: v2.16.0
 plugins:
   - module: github.com/sasaron/funcshape
     import: github.com/sasaron/funcshape/pkg/plugin
-    version: v0.1.0
+    version: v0.1.1
 ```
 
 ```sh
@@ -83,4 +83,6 @@ An unknown key under `settings` stops golangci-lint with an error. `golangci-lin
 
 ### Choosing the version
 
-Put a release tag of this repository in `version`. `golangci-lint custom` builds golangci-lint at its `version` together with this module, and Go's minimum version selection picks the higher `golang.org/x/tools` of the two. This repository's `go.mod` names the `golang.org/x/tools` it was tested with; a golangci-lint that requires an older one is upgraded to it. CI builds with the golangci-lint version written in `.custom-gcl.yml` here; to use a golangci-lint older than that, pick a funcshape release whose `.custom-gcl.yml` names a version at or below yours.
+Put a release tag of this repository in `version`. `golangci-lint custom` builds golangci-lint at its `version` together with this module, and Go's minimum version selection picks the higher `golang.org/x/tools` and Go version of the two. A golangci-lint that requires older ones is upgraded, which can change what its own linters report.
+
+funcshape requires Go 1.26 and `golang.org/x/tools` v0.52.0, the versions golangci-lint v2.15.0 requires, so golangci-lint v2.15.0 and later build with their own versions. CI builds the plugin with v2.15.0 and v2.16.0.

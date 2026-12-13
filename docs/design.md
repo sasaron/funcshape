@@ -25,7 +25,7 @@ Not goals:
 
 ## Assumptions and constraints
 
-- Go 1.27 or later, `golang.org/x/tools` v0.54.0, golangci-lint v2.16.0, `github.com/golangci/plugin-module-register` v0.1.2.
+- Go 1.26 or later, `golang.org/x/tools` v0.52.0, golangci-lint v2.15.0 and v2.16.0, `github.com/golangci/plugin-module-register` v0.1.2. The Go and `golang.org/x/tools` versions are those golangci-lint v2.15.0 requires: `golangci-lint custom` builds golangci-lint together with this module, and a higher requirement here would change the analyzers golangci-lint itself runs.
 - Dependencies are `golang.org/x/tools` and `plugin-module-register`. The latter is required to register module plugins and depends only on `golang.org/x/tools`.
 - golangci-lint names a module plugin's issues after the plugin, not the analyzer (`pkg/lint/lintersdb/builder_plugin_module.go`: one `goanalysis.NewLinter(name, ...)` per plugin name).
 - golangci-lint applies `//nolint` itself and, with `nolintlint`, reports directives that suppressed nothing.

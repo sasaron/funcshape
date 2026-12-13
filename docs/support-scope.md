@@ -15,7 +15,7 @@ The current analyzers have the limits below:
 - wholeguard tells "the `if` is one case and the final `return` the other" from "the final `return` is the exit for nothing to do" only by whether the final `return` calls a function. A final `return x.field` that is the main path is still reported.
 - namedshadow reports a shadow that is returned explicitly even when nothing in the function reads the named result, such as a deferred function. Such code behaves correctly until one is added. A shadow that reaches the results only through another variable or a field is not reported without `unused`.
 - wholeguard's fix is tested on sources with LF line endings only.
-- The plugin is built and tested with golangci-lint v2.16.0, and the analyzers with `golang.org/x/tools` v0.54.0.
+- The plugin is built and tested with golangci-lint v2.15.0 and v2.16.0, and the analyzers with Go 1.26 and `golang.org/x/tools` v0.52.0.
 
 ## Division of labor with existing linters
 
