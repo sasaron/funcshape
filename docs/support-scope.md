@@ -2,18 +2,19 @@
 
 funcshape promises the following:
 
-- Each analyzer reports only the shape [analyzers.md](analyzers.md) describes, and the lists there of what is not reported are complete.
-- wholeguard's fix compiles, keeps the function's behavior and comments, and is already gofmt-formatted. Where it cannot promise that, the report comes without a fix.
-- Generated files (a `// Code generated ... DO NOT EDIT.` comment) are never inspected, and `_test.go` files only with `tests`.
-- A `//nolint` comment covers the same code in both runners, with the rules golangci-lint uses: the comment covers its own lines, and a node that starts on the next line in the same column is covered to its end. `//nolint` and `//nolint:all` cover every analyzer. The command applies them itself; under golangci-lint, golangci-lint does, so `nolintlint` sees every used directive.
+- Each analyzer reports the shape [analyzers.md](analyzers.md) describes, except the cases listed there under "Not reported".
+- wholeguard's fix is withheld in the cases [analyzers.md](analyzers.md) lists. Otherwise the fixed function compiles, behaves as before and keeps its comments, and the edit is gofmt-formatted.
+- Generated files (a `// Code generated ... DO NOT EDIT.` comment) are never inspected, and `_test.go` files only with `tests`. Files cmd/cgo translates from hand-written source are inspected, without wholeguard's fix.
+- A `//nolint` comment covers the same code in both runners, with the rules golangci-lint uses: a directive covers its comment group's lines, and a node that starts on the next line in the same column is covered to its end by the first directive that ends on the line above it. `//nolint` and `//nolint:all` cover every analyzer. The command applies them itself; under golangci-lint, golangci-lint does, so `nolintlint` sees every used directive.
 - An unknown key under a plugin's `settings` stops golangci-lint with an error.
 - The API, the analyzer names and their settings may change before v1.
 
 The current analyzers have the limits below:
 
-- unitresult finds interfaces named in the package, in the packages it imports directly, and written in its code. An interface in a package that imports the analyzed one, or in an indirect import, is not found, so a method that implements it is reported. Exclude the method, or add `var _ I = T{}` in a package that sees both.
+- unitresult looks at one package at a time. An interface the package does not reach, such as one in a package that imports it, is not found, and an exported function passed as a value from another package is still reported. Exclude the function, or add `var _ I = T{}` in a package that sees both.
 - wholeguard tells "the `if` is one case and the final `return` the other" from "the final `return` is the exit for nothing to do" only by whether the final `return` calls a function. A final `return x.field` that is the main path is still reported.
-- namedshadow reports a shadow that is returned explicitly even when nothing in the function reads the named result, such as a deferred function. Such code behaves correctly until one is added.
+- namedshadow reports a shadow that is returned explicitly even when nothing in the function reads the named result, such as a deferred function. Such code behaves correctly until one is added. A shadow that reaches the results only through another variable or a field is not reported without `unused`.
+- wholeguard's fix is tested on sources with LF line endings only.
 - The plugin is built and tested with golangci-lint v2.16.0, and the analyzers with `golang.org/x/tools` v0.54.0.
 
 ## Division of labor with existing linters
@@ -26,7 +27,7 @@ The current analyzers have the limits below:
 | any shadowed variable | govet [`shadow`](https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/shadow) |
 | long or complex functions | [funlen](https://github.com/ultraware/funlen), [gocognit](https://github.com/uudashr/gocognit), [cyclop](https://github.com/bkielbasa/cyclop) |
 
-wholeguard covers the `if` without `else` that encloses the whole body and is followed by a `return`: `early-return` reports an `if` without `else` only when it is the last statement of its block (revive v1.17.1). namedshadow narrows govet's `shadow` to named results, where a shadow changes what a deferred function or a later bare `return` sees.
+wholeguard covers the `if` without `else` that encloses the whole body and is followed by a `return`: `early-return` reports an `if` without `else` only when it is the last statement of its block (revive v1.17.1). namedshadow narrows govet's `shadow` to named results, where a shadow decides whether a deferred function reading the result sees the error.
 
 ## Out of scope
 
@@ -40,11 +41,11 @@ A rule that depends on one code base's naming, such as "a function named `lock*`
 
 ## Measured on other code
 
-Counts of reports with default settings, from [`scripts/measure.sh`](scripts/measure.sh) on Go 1.27.5 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages):
+Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/measure.sh) on Go 1.27.3 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages; cgo files are inspected):
 
 | | wholeguard | namedshadow | unitresult |
 | --- | --- | --- | --- |
-| standard library | 18 | 199 | 0 |
-| `k8s.io/client-go` | 7 | 6 | 0 |
+| standard library | 13 | 198 | 0 |
+| `k8s.io/client-go` | 6 | 6 | 0 |
 
-Read on the standard library: of wholeguard's 18 reports, 15 wrap the function's work in `x != nil`, `len(x) > 0` or `s != ""`, and 3 are lazy initializations (`if f.cache == nil { ...build...; f.cache = v }; return f.cache`), which the fix turns into an early return of the cached value. namedshadow's reports, in a sample of every 20th, are all `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly; they behave correctly today and change behavior only once a deferred function reads `err`. No code in either returns `(struct{}, error)`.
+Read on the standard library: of wholeguard's 13 reports, 11 wrap the function's work in `x != nil`, `len(x) > 0` or `s != ""`, and 2 are lazy initializations (`if f.cache == nil { ...build...; f.cache = v }; return f.cache`), which the fix turns into an early return of the cached value. 7 of the 13 come with a fix; for the other 6 the fix is withheld by the cases in [analyzers.md](analyzers.md). namedshadow's reports, in a sample of every 20th, are all `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly; they behave correctly today and change behavior only once a deferred function reads `err`. No code in either returns `(struct{}, error)`.

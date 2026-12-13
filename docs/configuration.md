@@ -8,7 +8,7 @@ Every setting is a flag of the command, prefixed with the analyzer's name (`-who
 
 | Setting | Default | |
 | --- | --- | --- |
-| `short-stmts` | 3 | largest `if` body, in statements, that is not reported |
+| `short-stmts` | 3 | largest `if` body, in statements, that is not reported; 0 or more |
 | `all-conditions` | false | report any condition |
 | `tests` | false | include `_test.go` files |
 

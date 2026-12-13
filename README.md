@@ -15,6 +15,15 @@ funcshape reports three function shapes that existing linters do not:
 
 They are [`golang.org/x/tools/go/analysis`](https://pkg.go.dev/golang.org/x/tools/go/analysis) analyzers, run by the `funcshape` command or by golangci-lint as [module plugins](https://golangci-lint.run/plugins/module-plugins/), one linter per analyzer.
 
+The API, the analyzer names and their settings may change until v1.
+
+funcshape does not:
+
+- inspect generated files, or offer wholeguard's fix in files cmd/cgo translates
+- look across packages: an interface or a use of a function as a value in another package is not seen
+- report what other linters report: `else` after `return`, deep nesting, every shadowed variable ([docs/support-scope.md](docs/support-scope.md#division-of-labor-with-existing-linters))
+- decide whether a function is split by phase or whether a refactoring kept its behavior
+
 ## Requirements
 
 - Go 1.27 or later
