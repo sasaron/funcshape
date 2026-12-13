@@ -82,11 +82,11 @@ func run(pass *analysis.Pass, s *Settings) {
 				ifaces = interfaces(pass)
 				values = funcValues(pass)
 			}
-			if values[fn] || implementsInterface(fn, ifaces) {
+			if values[fn] || implementsInterface(pass, fn, ifaces) {
 				continue
 			}
 			f.Report(pass, analysis.Diagnostic{
-				Pos:     fd.Type.Results.Pos(),
+				Pos:     fd.Name.Pos(),
 				End:     fd.Type.Results.End(),
 				Message: fn.Name() + " returns (struct{}, error); return error and add struct{}{} where a caller needs the pair",
 			})
@@ -130,59 +130,102 @@ func excluded(fn *types.Func, exclude []string) bool {
 }
 
 func interfaces(pass *analysis.Pass) []*types.Interface {
-	var out []*types.Interface
-	seen := map[types.Type]bool{}
-	add := func(t types.Type) {
-		if seen[t] {
-			return
-		}
-		seen[t] = true
-		if it, ok := t.Underlying().(*types.Interface); ok && it.NumMethods() > 0 {
-			out = append(out, it)
-		}
-	}
-	fromScope := func(scope *types.Scope) {
-		for _, n := range scope.Names() {
-			tn, ok := scope.Lookup(n).(*types.TypeName)
-			if !ok || tn.IsAlias() {
-				continue
-			}
-			if named, ok := tn.Type().(*types.Named); ok && named.TypeParams().Len() > 0 {
-				continue // only its instantiations, found below, can be implemented
-			}
-			add(tn.Type())
-		}
-	}
-	fromScope(pass.Pkg.Scope())
+	c := collector{seen: map[types.Type]bool{}}
+	c.scope(pass.Pkg.Scope())
 	for _, imp := range pass.Pkg.Imports() {
-		fromScope(imp.Scope())
+		c.scope(imp.Scope())
 	}
+	// Parameter types reach interfaces of indirect imports, and of type arguments the call inferred.
 	for _, tv := range pass.TypesInfo.Types {
 		if tv.Type != nil {
-			add(tv.Type)
+			c.add(tv.Type)
+			c.signature(tv.Type)
 		}
 	}
-	return out
+	for _, inst := range pass.TypesInfo.Instances {
+		c.signature(inst.Type)
+	}
+	return c.out
 }
 
-func implementsInterface(fn *types.Func, ifaces []*types.Interface) bool {
+type collector struct {
+	seen map[types.Type]bool
+	out  []*types.Interface
+}
+
+func (c *collector) add(t types.Type) {
+	if c.seen[t] {
+		return
+	}
+	c.seen[t] = true
+	if it, ok := t.Underlying().(*types.Interface); ok && it.NumMethods() > 0 {
+		c.out = append(c.out, it)
+	}
+}
+
+func (c *collector) scope(scope *types.Scope) {
+	for _, n := range scope.Names() {
+		tn, ok := scope.Lookup(n).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		if named, ok := tn.Type().(*types.Named); ok && named.TypeParams().Len() > 0 {
+			continue // only its instantiations can be implemented
+		}
+		c.add(tn.Type())
+	}
+}
+
+func (c *collector) signature(t types.Type) {
+	sig, ok := t.(*types.Signature)
+	if !ok {
+		return
+	}
+	for v := range sig.Params().Variables() {
+		c.add(v.Type())
+	}
+	for v := range sig.Results().Variables() {
+		c.add(v.Type())
+	}
+}
+
+func implementsInterface(pass *analysis.Pass, fn *types.Func, ifaces []*types.Interface) bool {
 	recv := fn.Signature().Recv()
 	if recv == nil {
 		return false
 	}
-	t := recv.Type()
-	if p, ok := t.(*types.Pointer); ok {
-		t = p.Elem()
-	}
-	for _, it := range ifaces {
-		if _, ok := hasMethod(it, fn.Name()); !ok {
-			continue
-		}
-		if types.Implements(t, it) || types.Implements(types.NewPointer(t), it) {
-			return true
+	for _, t := range methodHolders(pass, fn) {
+		for _, it := range ifaces {
+			if _, ok := hasMethod(it, fn.Name()); !ok {
+				continue
+			}
+			if types.Implements(t, it) || types.Implements(types.NewPointer(t), it) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// A method promoted through embedding counts for every type of the package that embeds its receiver.
+func methodHolders(pass *analysis.Pass, fn *types.Func) []types.Type {
+	t := fn.Signature().Recv().Type()
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	holders := []types.Type{t}
+	scope := pass.Pkg.Scope()
+	for _, n := range scope.Names() {
+		tn, ok := scope.Lookup(n).(*types.TypeName)
+		if !ok || tn.IsAlias() || types.Identical(tn.Type(), t) {
+			continue
+		}
+		obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, pass.Pkg, fn.Name())
+		if obj == fn {
+			holders = append(holders, tn.Type())
+		}
+	}
+	return holders
 }
 
 func hasMethod(it *types.Interface, name string) (*types.Func, bool) {

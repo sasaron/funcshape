@@ -48,3 +48,28 @@ type Done struct{}
 func finish() (Done, error) { return Done{}, nil }
 
 func three() (struct{}, int, error) { return struct{}{}, 0, nil }
+
+type Saver interface {
+	Save() (struct{}, error)
+	Name() string
+}
+
+type base struct{}
+
+func (base) Save() (struct{}, error) { return struct{}{}, nil }
+
+type impl struct{ base }
+
+func (impl) Name() string { return "impl" }
+
+var _ Saver = impl{}
+
+type Handler[T any] interface{ Handle() (T, error) }
+
+func Run[T any](h Handler[T]) (T, error) { return h.Handle() }
+
+type handler struct{}
+
+func (handler) Handle() (struct{}, error) { return struct{}{}, nil }
+
+func runHandler() { _, _ = Run(handler{}) }

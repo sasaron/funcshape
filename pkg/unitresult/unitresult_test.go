@@ -16,6 +16,10 @@ func TestAnalyzer_RequiredSignatures_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "skip")
 }
 
+func TestAnalyzer_InterfaceOfIndirectImport_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "indirect")
+}
+
 func TestAnalyzer_NolintComment_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "nolint")
 }
