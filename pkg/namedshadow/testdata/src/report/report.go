@@ -50,3 +50,15 @@ func ranged(errs []error) (err error) {
 	}
 	return nil
 }
+
+type E struct{}
+
+func (*E) Error() string { return "e" }
+
+func typeSwitch(v any) (err error) {
+	switch err := v.(type) { // want `err shadows the named result`
+	case *E:
+		return err
+	}
+	return nil
+}

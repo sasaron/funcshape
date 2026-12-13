@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strconv"
 
 	"golang.org/x/tools/go/analysis"
@@ -88,25 +89,54 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 	}
 	// A literal's results are its own, so inspect does not enter it.
 	inspect(body, func(n ast.Node) {
-		for _, id := range defined(n) {
-			outer, ok := byName[id.Name]
+		for _, d := range declarations(pass, n) {
+			outer, ok := byName[d.id.Name]
 			if !ok {
 				continue
 			}
-			v, ok := pass.TypesInfo.Defs[id].(*types.Var)
-			if !ok {
-				continue
-			}
-			if !s.Unused && !reachesResults(pass, body, v, allNamed) {
+			if !s.Unused && !slices.ContainsFunc(d.vars, func(v *types.Var) bool { return reachesResults(pass, body, v, allNamed) }) {
 				continue
 			}
 			f.Report(pass, analysis.Diagnostic{
-				Pos:     id.Pos(),
-				End:     id.End(),
-				Message: id.Name + " shadows the named result declared on line " + strconv.Itoa(pass.Fset.Position(outer.Pos()).Line) + "; assign to it with = instead",
+				Pos:     d.id.Pos(),
+				End:     d.id.End(),
+				Message: d.id.Name + " shadows the named result declared on line " + strconv.Itoa(pass.Fset.Position(outer.Pos()).Line) + "; assign to it with = instead",
 			})
 		}
 	})
+}
+
+type declaration struct {
+	id   *ast.Ident
+	vars []*types.Var
+}
+
+// A type switch declares one variable per clause, found in Implicits rather than Defs.
+func declarations(pass *analysis.Pass, n ast.Node) []declaration {
+	if ts, ok := n.(*ast.TypeSwitchStmt); ok {
+		as, ok := ts.Assign.(*ast.AssignStmt)
+		if !ok || len(as.Lhs) != 1 {
+			return nil
+		}
+		id, ok := as.Lhs[0].(*ast.Ident)
+		if !ok {
+			return nil
+		}
+		d := declaration{id: id}
+		for _, c := range ts.Body.List {
+			if v, ok := pass.TypesInfo.Implicits[c].(*types.Var); ok {
+				d.vars = append(d.vars, v)
+			}
+		}
+		return []declaration{d}
+	}
+	var ds []declaration
+	for _, id := range defined(n) {
+		if v, ok := pass.TypesInfo.Defs[id].(*types.Var); ok {
+			ds = append(ds, declaration{id: id, vars: []*types.Var{v}})
+		}
+	}
+	return ds
 }
 
 func namedResults(pass *analysis.Pass, ftype *ast.FuncType, all bool) []*types.Var {
