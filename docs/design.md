@@ -1,6 +1,6 @@
 # Design
 
-## 1. Background
+## Background
 
 Three function shapes recur in Go code reviews and no common linter reports them.
 
@@ -8,7 +8,7 @@ Three function shapes recur in Go code reviews and no common linter reports them
 - `x, err := f()` in an inner scope of a function whose result is named `err`. govet's `shadow` reports it among every other shadowed variable, and is noisy enough that it is rarely enabled.
 - A named function returning `(struct{}, error)`, left over from moving the body of a callback for a generic helper (`InTx[T]`) into its own function.
 
-## 2. Goals and scope
+## Goals and scope
 
 Goals:
 
@@ -23,24 +23,28 @@ Not goals:
 - Rules a program cannot decide: whether a function is split by execution phase, whether extracted functions are split again, whether a refactoring kept the order of side effects.
 - Rules tied to one code base's naming, such as "functions named `lock*` only call `Lock*` methods".
 
-## 3. Assumptions and constraints
+## Assumptions and constraints
 
-- Go 1.27, `golang.org/x/tools` v0.54.0, golangci-lint v2.16.0, `github.com/golangci/plugin-module-register` v0.1.2.
+- Go 1.27 or later, `golang.org/x/tools` v0.54.0, golangci-lint v2.16.0, `github.com/golangci/plugin-module-register` v0.1.2.
 - Dependencies are `golang.org/x/tools` and `plugin-module-register`. The latter is required to register module plugins and depends only on `golang.org/x/tools`.
 - golangci-lint names a module plugin's issues after the plugin, not the analyzer (`pkg/lint/lintersdb/builder_plugin_module.go`: one `goanalysis.NewLinter(name, ...)` per plugin name).
 - golangci-lint applies `//nolint` itself and, with `nolintlint`, reports directives that suppressed nothing.
 
-## 4. Overview
+## Overview
 
 ```text
-cmd/funcshape        multichecker over the three analyzers
-plugin               registers one golangci-lint module plugin per analyzer
-wholeguard           analyzer, Settings, New, Analyzer (flags)
-namedshadow          analyzer, Settings, New, Analyzer (flags)
-unitresult           analyzer, Settings, New, Analyzer (flags)
-internal/filter      file selection and //nolint handling shared by the analyzers
-scripts/measure.sh   counts reports on the standard library and k8s.io/client-go
+internal/filter        file selection and nolint handling shared by the analyzers
+internal/wholeguard    the analyzers: Settings, DefaultSettings, New, Analyzer with flags
+internal/namedshadow
+internal/unitresult
+internal/plugin        one golangci-lint module plugin per analyzer
+pkg/<analyzer>         aliases and one-statement functions over internal/<analyzer>
+pkg/plugin             imports internal/plugin for its registrations
+cmd/funcshape          multichecker over pkg/<analyzer>
+scripts/measure.sh     counts reports on the standard library and k8s.io/client-go
 ```
+
+Code lives under `internal/` and `pkg/` holds what callers import. The import rules are in AGENTS.md and depguard checks them.
 
 Settings flow one way into each analyzer:
 
@@ -49,7 +53,7 @@ command line flags ──► Settings (owned by Analyzer) ──► run
 golangci-lint settings ──► JSON over DefaultSettings ──► New(Settings) ──► run
 ```
 
-## 5. Detailed design
+## Detailed design
 
 ### Settings
 
@@ -69,12 +73,12 @@ A body matches when it is `var` declarations, then an `if` without `else`, then 
 
 When the `if` body ends with `return` and the final `return` calls a function, the function is not reported: the `if` is one case and the final `return` another (`if src != nil { ... return }; return os.ReadFile(name)`). This was found by reading the reports on the standard library.
 
-The fix replaces the text from `if` to the final `return`. It writes `if <negated condition> { <final return> }`, then the body with one leading tab removed per line, then keeps the final `return` unless the body ends with `return` or `panic`. The negation inverts comparison operators and applies De Morgan's laws through `&&` and `||`, adding parentheses by operator precedence; any other expression becomes `!x` or `!(x)`. The fix is withheld when:
+The fix replaces the text from `if` to the final `return`. It writes `if <negated condition> { <final return> }`, keeping a line comment that followed the `{`, then the body with one leading tab removed per line, then keeps the final `return` unless the body ends with `return` or `panic`. The negation inverts comparison operators and applies De Morgan's laws through `&&` and `||`, adding parentheses by operator precedence; any other expression becomes `!x` or `!(x)`. The fix is withheld when:
 
 - the `if` has an init statement, whose variable would move to the function scope;
 - a name declared directly in the `if` body is also declared in the function scope (a `:=` would become an assignment) or appears in the final `return` (it would refer to the body's variable);
 - the body contains a raw string spanning lines, whose content would be re-indented;
-- a comment sits on the `{` line or between the `if` and the final `return`, where it would be lost.
+- a block comment follows the `{`, or a comment sits between the `if` and the final `return`, where it would be lost.
 
 ### namedshadow
 
@@ -90,25 +94,26 @@ For each `FuncDecl` it checks that the signature's results are an unnamed empty 
 
 Interfaces and function values are collected only when a package has a candidate.
 
-## 6. Alternatives considered
+## Alternatives considered
 
+- Packages at the module root instead of `internal/` and `pkg/`. Rejected: `pkg/` stays a list of what callers may use, and the analyzers can change inside `internal/`.
 - One golangci-lint plugin for all analyzers. Rejected: issues would be named after the plugin, so `//nolint:wholeguard` would not match.
 - Putting the plugin in a nested module to keep the root module on `golang.org/x/tools` only. Rejected: two tag series (`v0.1.0`, `plugin/v0.1.0`) and a `go.mod` bump in the plugin module per release, for one dependency that itself depends only on `golang.org/x/tools`.
 - Letting golangci-lint alone handle `//nolint` and generated files. Rejected for the command: it has no such filter. Kept for the plugin's `//nolint`, as described above.
 - Reporting `unitresult` functions passed as values. Rejected: the receiving parameter fixes the signature, and wrapping it in a literal only moves the `struct{}`.
 - A `lockonly` analyzer that guesses lock functions by name. Not included: it depends on one code base's naming of transactions and lock methods, which a general analyzer can only guess.
 
-## 7. Risks and open questions
+## Risks and open questions
 
 - `unitresult` cannot see interfaces declared in packages that import the analyzed one, or in indirect imports. Such a method is reported; the user excludes it or adds `var _ I = T{}` where both are visible.
 - `namedshadow` reports 199 places in the standard library with default settings. In a sample of every 20th report, all were `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly: correct until a deferred function reads `err`. Whether the default should require a `defer` in the function is open; the measurements to decide it are the reports kept by `scripts/measure.sh`.
 - `wholeguard`'s rule for terminating bodies relies on "the final return calls a function". A final `return x.field` that is the main path is still reported.
 - golangci-lint's module plugin API (`plugin-module-register` v0.1.x) is pre-1.0.
 
-## 8. Verification
+## Verification
 
-- `analysistest` with `// want` comments for each analyzer: reported shapes, not-reported shapes, boundaries (statement limit, `else`, function literals, generics, interface methods, generated files, `_test.go` files, `//nolint`), and each setting.
-- `analysistest.RunWithSuggestedFixes` with `.golden` files for `wholeguard`, plus a check that the fixed source equals its `gofmt` output (analysistest formats before comparing).
+- `analysistest` through `pkg/`, one testdata package per behavior: reported shapes, not-reported shapes, boundaries (statement limit, `else`, function literals, generics, interface methods, generated files, `_test.go` files, `//nolint`), and each setting.
+- `analysistest.RunWithSuggestedFixes` with `.golden` files for `wholeguard`, plus a check that the fixed source equals its `gofmt` output and that at least one fix was suggested: analysistest formats before comparing, and skips the golden file of a source without fixes.
 - A test that the plugin registers each analyzer under its own name and rejects unknown settings.
 - CI builds golangci-lint with this checkout as a module plugin and runs it on this repository, and checks that testdata and golden files are gofmt-formatted.
 - `scripts/measure.sh` on the standard library and `k8s.io/client-go`; the counts are in the README.

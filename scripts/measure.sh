@@ -4,7 +4,7 @@
 #
 #   scripts/measure.sh [client-go tag] [output dir]
 #
-# The numbers in README.md come from this script.
+# The counts in docs/support-scope.md come from this script.
 set -eu
 
 tag=${1:-v0.37.4}
