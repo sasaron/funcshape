@@ -1,0 +1,8 @@
+# Used by CI to run the analyzers on this repository through golangci-lint.
+version: v2.16.0
+name: custom-gcl
+destination: .
+plugins:
+  - module: github.com/sasaron/funcshape
+    import: github.com/sasaron/funcshape/plugin
+    path: .

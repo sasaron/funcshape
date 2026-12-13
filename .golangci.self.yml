@@ -1,0 +1,18 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - wholeguard
+    - namedshadow
+    - unitresult
+  settings:
+    custom:
+      wholeguard:
+        type: module
+        description: reports functions whose whole body is wrapped in an if statement
+      namedshadow:
+        type: module
+        description: reports := declarations that shadow a named result
+      unitresult:
+        type: module
+        description: reports named functions that return (struct{}, error)
