@@ -1,13 +1,4 @@
-// Package wholeguard reports functions whose whole body is wrapped in one
-// if statement followed by a return, and suggests returning early instead.
-//
-//	func f(xs []int) (int, error) {
-//		var n int
-//		if len(xs) > 0 { // reported
-//			...
-//		}
-//		return n, nil
-//	}
+// Package wholeguard implements the wholeguard analyzer.
 package wholeguard
 
 import (
@@ -27,11 +18,9 @@ const name = "wholeguard"
 
 // Settings configure the analyzer.
 type Settings struct {
-	// ShortStmts is the largest if body, in statements counted through
-	// nested blocks, that is not reported.
+	// ShortStmts is the largest if body, in statements through nested blocks, not reported.
 	ShortStmts int `json:"short-stmts"`
-	// AllConditions reports any if condition, not only comparisons of
-	// len(x), nil and "".
+	// AllConditions reports any condition, not only comparisons of len(x), nil and "".
 	AllConditions bool `json:"all-conditions"`
 	// Tests includes _test.go files.
 	Tests bool `json:"tests"`
@@ -104,9 +93,7 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 	if countStmts(ifStmt.Body) <= s.ShortStmts {
 		return
 	}
-	// When the if body returns on its own and the final return calls
-	// something, the final return is the function's other case, not the
-	// exit for "nothing to do".
+	// A final return that calls something is the function's other case, not its "nothing to do" exit.
 	if terminates(ifStmt.Body) && hasCall(ret) {
 		return
 	}
@@ -121,8 +108,6 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 	f.Report(pass, d)
 }
 
-// wrappedBody matches a body made of var declarations, one if statement
-// without else, and one return statement.
 func wrappedBody(stmts []ast.Stmt) (*ast.IfStmt, *ast.ReturnStmt) {
 	if len(stmts) < 2 {
 		return nil, nil
@@ -147,8 +132,6 @@ func wrappedBody(stmts []ast.Stmt) (*ast.IfStmt, *ast.ReturnStmt) {
 	return ifStmt, ret
 }
 
-// defaultCondition matches comparisons of len(x) with 0 or 1, of a value with
-// nil, and of a string with "", alone or joined by && and ||.
 func defaultCondition(pass *analysis.Pass, e ast.Expr) bool {
 	e = ast.Unparen(e)
 	b, ok := e.(*ast.BinaryExpr)
@@ -206,8 +189,7 @@ func isEmptyString(e ast.Expr) bool {
 	return ok && lit.Kind == token.STRING && (lit.Value == `""` || lit.Value == "``")
 }
 
-// countStmts counts the statements in b through nested blocks, but not
-// inside function literals.
+// Counting only top-level statements would let one long for loop pass as one statement.
 func countStmts(b *ast.BlockStmt) int {
 	n := 0
 	ast.Inspect(b, func(node ast.Node) bool {
@@ -224,24 +206,6 @@ func countStmts(b *ast.BlockStmt) int {
 	return n
 }
 
-// suggestFix rewrites
-//
-//	if cond {
-//		body
-//	}
-//	return r
-//
-// into
-//
-//	if !cond {
-//		return r
-//	}
-//	body
-//	return r
-//
-// and drops the last return when body ends with a return or a panic. It
-// gives up when moving body out of its block would change what a name
-// refers to, or when the text cannot be moved line by line.
 func suggestFix(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, ret *ast.ReturnStmt) (analysis.SuggestedFix, bool) {
 	if ifStmt.Init != nil || nameClash(pass, ftype, ifStmt, ret) || hasMultilineRawString(ifStmt.Body) {
 		return analysis.SuggestedFix{}, false
@@ -299,10 +263,7 @@ func suggestFix(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, re
 	}, true
 }
 
-// nameClash reports whether a name declared directly in the if body is
-// also declared in the function's scope, or appears in the final return.
-// Moving the body out of its block would then turn a new variable into an
-// assignment, or make the return see the body's variable.
+// Moved out of its block, the body would turn := into an assignment or capture the return's names.
 func nameClash(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, ret *ast.ReturnStmt) bool {
 	bodyScope := pass.TypesInfo.Scopes[ifStmt.Body]
 	funcScope := pass.TypesInfo.Scopes[ftype]
@@ -368,7 +329,6 @@ func hasCall(ret *ast.ReturnStmt) bool {
 	return found
 }
 
-// terminates reports whether the block ends with a return or a call to panic.
 func terminates(b *ast.BlockStmt) bool {
 	if len(b.List) == 0 {
 		return false
@@ -396,11 +356,8 @@ var inverse = map[token.Token]token.Token{
 	token.LEQ: token.GTR,
 }
 
-// precUnary is above every binary operator's precedence.
 const precUnary = token.UnaryPrec
 
-// negate returns the text of !e, pushing the negation through comparisons,
-// && and || so that the result reads like the condition it replaces.
 func negate(text func(from, to token.Pos) string, e ast.Expr) (string, int) {
 	src := func(e ast.Expr) string { return text(e.Pos(), e.End()) }
 	switch e := e.(type) {
@@ -435,7 +392,6 @@ func negate(text func(from, to token.Pos) string, e ast.Expr) (string, int) {
 	return "!(" + src(e) + ")", precUnary
 }
 
-// wrap parenthesizes s when its precedence is below limit.
 func wrap(s string, prec, limit int) string {
 	if prec < limit {
 		return "(" + s + ")"

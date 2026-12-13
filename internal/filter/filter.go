@@ -1,5 +1,4 @@
-// Package filter decides which files an analyzer looks at and which
-// diagnostics //nolint comments suppress.
+// Package filter picks the files an analyzer inspects and drops diagnostics under nolint comments.
 package filter
 
 import (
@@ -15,9 +14,7 @@ import (
 type Options struct {
 	// Tests includes _test.go files.
 	Tests bool
-	// Nolint makes the analyzer drop diagnostics covered by a //nolint
-	// comment. golangci-lint applies //nolint itself, so the plugin turns
-	// this off to keep nolintlint's unused-directive check accurate.
+	// Nolint drops diagnostics covered by a nolint comment. The plugin turns it off, or nolintlint calls used directives unused.
 	Nolint bool
 }
 
@@ -27,8 +24,7 @@ type File struct {
 	ranges []lineRange
 }
 
-// Files returns the files of the package to inspect: generated files are
-// always skipped, _test.go files unless opts.Tests is set.
+// Files returns the package's files without generated ones, and without _test.go unless opts.Tests.
 func Files(pass *analysis.Pass, name string, opts Options) []*File {
 	var files []*File
 	for _, f := range pass.Files {
@@ -66,9 +62,7 @@ type lineRange struct {
 
 var nolintPattern = regexp.MustCompile(`^nolint( |:|$)`)
 
-// suppressedRanges follows the rules golangci-lint uses: a matching comment covers its
-// own lines, and a node that starts on the next line in the same column is
-// covered to its end.
+// Same ranges as golangci-lint, so a comment covers the same code in both runners.
 func suppressedRanges(fset *token.FileSet, f *ast.File, name string) []lineRange {
 	var inline []lineRange
 	for _, g := range f.Comments {

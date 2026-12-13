@@ -2,7 +2,7 @@ package filter
 
 import "testing"
 
-func TestMatches(t *testing.T) {
+func TestMatches_NolintComments_MatchAsGolangciLint(t *testing.T) {
 	for text, want := range map[string]bool{
 		"//nolint":                        true,
 		"// nolint":                       true,

@@ -1,13 +1,12 @@
-// Command funcshape runs the wholeguard, namedshadow and unitresult
-// analyzers.
+// Command funcshape runs the wholeguard, namedshadow and unitresult analyzers.
 package main
 
 import (
 	"golang.org/x/tools/go/analysis/multichecker"
 
-	"github.com/sasaron/funcshape/namedshadow"
-	"github.com/sasaron/funcshape/unitresult"
-	"github.com/sasaron/funcshape/wholeguard"
+	"github.com/sasaron/funcshape/pkg/namedshadow"
+	"github.com/sasaron/funcshape/pkg/unitresult"
+	"github.com/sasaron/funcshape/pkg/wholeguard"
 )
 
 func main() {

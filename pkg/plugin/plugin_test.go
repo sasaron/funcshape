@@ -5,10 +5,10 @@ import (
 
 	"github.com/golangci/plugin-module-register/register"
 
-	_ "github.com/sasaron/funcshape/plugin"
+	_ "github.com/sasaron/funcshape/pkg/plugin"
 )
 
-func TestRegistered(t *testing.T) {
+func TestPlugin_EachAnalyzer_RegisteredUnderItsName(t *testing.T) {
 	for _, name := range []string{"wholeguard", "namedshadow", "unitresult"} {
 		newPlugin, err := register.GetPlugin(name)
 		if err != nil {
@@ -31,13 +31,20 @@ func TestRegistered(t *testing.T) {
 	}
 }
 
-func TestUnknownSetting(t *testing.T) {
+func TestPlugin_UnknownSetting_Rejected(t *testing.T) {
 	newPlugin, err := register.GetPlugin("wholeguard")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := newPlugin(map[string]any{"short-stmt": 1}); err == nil {
 		t.Error("unknown key short-stmt was accepted")
+	}
+}
+
+func TestPlugin_KnownSettings_Accepted(t *testing.T) {
+	newPlugin, err := register.GetPlugin("wholeguard")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if _, err := newPlugin(map[string]any{"short-stmts": 1, "all-conditions": true}); err != nil {
 		t.Error(err)

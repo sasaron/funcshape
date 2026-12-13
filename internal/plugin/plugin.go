@@ -1,5 +1,4 @@
-// Package plugin registers the analyzers as golangci-lint module plugins,
-// one linter each, so that //nolint:<analyzer> works.
+// Package plugin registers one golangci-lint module plugin per analyzer, since the plugin name is the linter name nolint matches.
 package plugin
 
 import (
@@ -10,9 +9,9 @@ import (
 	"github.com/golangci/plugin-module-register/register"
 	"golang.org/x/tools/go/analysis"
 
-	"github.com/sasaron/funcshape/namedshadow"
-	"github.com/sasaron/funcshape/unitresult"
-	"github.com/sasaron/funcshape/wholeguard"
+	"github.com/sasaron/funcshape/internal/namedshadow"
+	"github.com/sasaron/funcshape/internal/unitresult"
+	"github.com/sasaron/funcshape/internal/wholeguard"
 )
 
 func init() {
@@ -30,8 +29,7 @@ func init() {
 	}))
 }
 
-// newPlugin decodes the settings over the defaults. golangci-lint applies
-// //nolint itself, so the analyzers leave it alone.
+// golangci-lint applies nolint itself, so the analyzers must not.
 func newPlugin[S any](defaults func() S, build func(S) *analysis.Analyzer) register.NewPlugin {
 	return func(conf any) (register.LinterPlugin, error) {
 		s := defaults()
@@ -40,8 +38,7 @@ func newPlugin[S any](defaults func() S, build func(S) *analysis.Analyzer) regis
 			if err != nil {
 				return nil, fmt.Errorf("encoding settings: %w", err)
 			}
-			// register.DecodeSettings starts from the zero value; the
-			// defaults have to survive keys the user leaves out.
+			// register.DecodeSettings starts from the zero value and would drop the defaults.
 			dec := json.NewDecoder(bytes.NewReader(raw))
 			dec.DisallowUnknownFields()
 			if err := dec.Decode(&s); err != nil {

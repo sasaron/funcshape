@@ -4,5 +4,5 @@ name: custom-gcl
 destination: .
 plugins:
   - module: github.com/sasaron/funcshape
-    import: github.com/sasaron/funcshape/plugin
+    import: github.com/sasaron/funcshape/pkg/plugin
     path: .

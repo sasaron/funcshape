@@ -1,13 +1,4 @@
-// Package namedshadow reports := declarations that shadow a named result
-// of the enclosing function.
-//
-//	func f() (err error) {
-//		defer func() { log(err) }()
-//		if _, err := g(); err != nil { // reported
-//			return err
-//		}
-//		return nil
-//	}
+// Package namedshadow implements the namedshadow analyzer.
 package namedshadow
 
 import (
@@ -28,9 +19,7 @@ const name = "namedshadow"
 type Settings struct {
 	// AllResults checks every named result, not only err.
 	AllResults bool `json:"all-results"`
-	// Unused also reports a shadowing variable that never reaches the
-	// results: it is not returned in its scope and not assigned to another
-	// named result.
+	// Unused also reports a shadowing variable that is neither returned nor assigned to a named result.
 	Unused bool `json:"unused"`
 	// Tests includes _test.go files.
 	Tests bool `json:"tests"`
@@ -97,8 +86,7 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 	for _, r := range results {
 		byName[r.Name()] = r
 	}
-	// Function literals are checked on their own: their results are not
-	// the enclosing function's.
+	// A literal's results are its own, so inspect does not enter it.
 	inspect(body, func(n ast.Node) {
 		for _, id := range defined(n) {
 			outer, ok := byName[id.Name]
@@ -139,7 +127,6 @@ func namedResults(pass *analysis.Pass, ftype *ast.FuncType, all bool) []*types.V
 	return vars
 }
 
-// defined returns the identifiers n declares with :=.
 func defined(n ast.Node) []*ast.Ident {
 	var ids []*ast.Ident
 	add := func(exprs ...ast.Expr) {
@@ -162,8 +149,6 @@ func defined(n ast.Node) []*ast.Ident {
 	return ids
 }
 
-// reachesResults reports whether v appears in a return statement, or on
-// the right of an assignment to one of the function's named results.
 func reachesResults(pass *analysis.Pass, body *ast.BlockStmt, v *types.Var, results []*types.Var) bool {
 	uses := func(exprs []ast.Expr) bool {
 		found := false
@@ -208,7 +193,6 @@ func reachesResults(pass *analysis.Pass, body *ast.BlockStmt, v *types.Var, resu
 	return found
 }
 
-// inspect visits the nodes of body without entering function literals.
 func inspect(body *ast.BlockStmt, visit func(ast.Node)) {
 	ast.Inspect(body, func(n ast.Node) bool {
 		if _, ok := n.(*ast.FuncLit); ok {

@@ -1,13 +1,4 @@
-// Package unitresult reports named functions that return (struct{}, error).
-//
-// The pair usually comes from a generic helper whose callback returns a
-// value of a type parameter, such as InTx[T any](ctx, func(Tx) (T, error)).
-// When the body of such a callback is moved into a named function, the
-// struct{} result moves with it although nothing reads it.
-//
-//	func save(tx Tx) (struct{}, error) { // reported
-//		return struct{}{}, tx.Exec(...)
-//	}
+// Package unitresult implements the unitresult analyzer.
 package unitresult
 
 import (
@@ -25,9 +16,7 @@ const name = "unitresult"
 
 // Settings configure the analyzer.
 type Settings struct {
-	// Exclude lists functions not to report. An entry is a function name
-	// (F), a method (T.M), or either qualified by the package path
-	// (example.com/p.F, example.com/p.T.M).
+	// Exclude lists functions not to report, as F, T.M, path.F or path.T.M.
 	Exclude []string `json:"exclude"`
 	// Tests includes _test.go files.
 	Tests bool `json:"tests"`
@@ -140,9 +129,6 @@ func excluded(fn *types.Func, exclude []string) bool {
 	return false
 }
 
-// interfaces returns the interface types the package can see: those named
-// in its scope or in the scopes of the packages it imports, and those
-// written in its code.
 func interfaces(pass *analysis.Pass) []*types.Interface {
 	var out []*types.Interface
 	seen := map[types.Type]bool{}
@@ -208,9 +194,7 @@ func hasMethod(it *types.Interface, name string) (*types.Func, bool) {
 	return nil, false
 }
 
-// funcValues returns the functions the package uses as values rather than
-// calling them, for example passed as a callback: their signature is fixed
-// by where they are passed.
+// Where a function is passed as a value, the receiving parameter fixes its signature.
 func funcValues(pass *analysis.Pass) map[types.Object]bool {
 	called := map[*ast.Ident]bool{}
 	for _, f := range pass.Files {
