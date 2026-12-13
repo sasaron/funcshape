@@ -224,8 +224,12 @@ func suggestFix(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, re
 	}
 	inner := text(ifStmt.Body.Lbrace+1, ifStmt.Body.Rbrace)
 	first, rest, ok := strings.Cut(inner, "\n")
-	if !ok || strings.TrimSpace(first) != "" {
+	braceComment := strings.TrimSpace(first)
+	if !ok || braceComment != "" && !strings.HasPrefix(braceComment, "//") {
 		return analysis.SuggestedFix{}, false
+	}
+	if braceComment != "" {
+		braceComment = " " + braceComment
 	}
 	lines := strings.Split(rest, "\n")
 	if strings.TrimSpace(lines[len(lines)-1]) != "" {
@@ -240,7 +244,7 @@ func suggestFix(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, re
 	retText := text(ret.Pos(), ret.End())
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "if %s {\n%s\t%s\n%s}\n", cond, indent, retText, indent)
+	fmt.Fprintf(&b, "if %s {%s\n%s\t%s\n%s}\n", cond, braceComment, indent, retText, indent)
 	b.WriteString(strings.Join(lines, "\n"))
 
 	if hasCommentBetween(pass, ifStmt.End(), ret.Pos()) {
