@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        go: ["1.27", stable]
+        go: ["1.26", stable]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +47,9 @@ jobs:
   # analyzers on this repository through it.
   self:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        golangci: [v2.15.0, v2.16.0]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,5 +57,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 custom
+      - name: build golangci-lint ${{ matrix.golangci }} with the plugin
+        env:
+          GOLANGCI: ${{ matrix.golangci }}
+        run: |
+          sed -i "s/^version: .*/version: $GOLANGCI/" .custom-gcl.yml
+          go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$GOLANGCI" custom
       - run: ./custom-gcl run --config .golangci.self.yml ./...
