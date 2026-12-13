@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # golang.org/x/tools stays at the version golangci-lint v2.15.0 requires; see docs/configuration.md.
+    ignore:
+      - dependency-name: golang.org/x/tools
   - package-ecosystem: github-actions
     directory: /
     schedule:
