@@ -34,3 +34,17 @@ func wholeFunction(xs []int) int {
 	}
 	return n
 }
+
+// golangci-lint expands only the first directive above a node, so the second one covers its own line only.
+func stacked(xs []int) int {
+	var n int
+	//nolint:errcheck // a
+	//nolint:wholeguard // b
+	if len(xs) > 0 { // want `the whole function body is wrapped in an if statement`
+		n = xs[0]
+		n++
+		n++
+		n++
+	}
+	return n
+}

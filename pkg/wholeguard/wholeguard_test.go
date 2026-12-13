@@ -2,9 +2,12 @@ package wholeguard_test
 
 import (
 	"bytes"
+	"fmt"
 	"go/format"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
@@ -23,7 +26,37 @@ func TestAnalyzer_OtherShapes_NoReport(t *testing.T) {
 }
 
 func TestAnalyzer_UnsafeMove_ReportsWithoutFix(t *testing.T) {
-	for _, r := range analysistest.Run(t, analysistest.TestData(), wholeguard.Analyzer, "nofix") {
+	results := analysistest.Run(t, analysistest.TestData(), wholeguard.Analyzer, "nofix")
+	assertNoFixes(t, results)
+}
+
+// The //line directive maps the report to gen.y, where analysistest finds no want comment to match.
+func TestAnalyzer_LineDirective_ReportsWithFix(t *testing.T) {
+	results := analysistest.Run(&ignoreUnexpected{t}, analysistest.TestData(), wholeguard.Analyzer, "linedirective")
+	var got []string
+	for _, r := range results {
+		for _, d := range r.Diagnostics {
+			pos := r.Pass.Fset.Position(d.Pos)
+			got = append(got, fmt.Sprintf("%s:%d fixes=%d", filepath.Base(pos.Filename), pos.Line, len(d.SuggestedFixes)))
+		}
+	}
+	if want := []string{"gen.y:9002 fixes=1"}; !slices.Equal(got, want) {
+		t.Errorf("diagnostics = %q, want %q", got, want)
+	}
+	assertGofmtFixes(t, results)
+}
+
+type ignoreUnexpected struct{ t *testing.T }
+
+func (i *ignoreUnexpected) Errorf(layout string, args ...any) {
+	if msg := fmt.Sprintf(layout, args...); !strings.Contains(msg, "unexpected diagnostic") {
+		i.t.Error(msg)
+	}
+}
+
+func assertNoFixes(t *testing.T, results []*analysistest.Result) {
+	t.Helper()
+	for _, r := range results {
 		for _, d := range r.Diagnostics {
 			if len(d.SuggestedFixes) > 0 {
 				t.Errorf("%v: fix suggested", r.Pass.Fset.Position(d.Pos))
@@ -50,13 +83,31 @@ func TestNew_AllConditions_ReportsAnyCondition(t *testing.T) {
 func TestNew_ShortStmts_ReportsShorterBodies(t *testing.T) {
 	s := wholeguard.DefaultSettings()
 	s.ShortStmts = 1
-	analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), wholeguard.New(s), "shortstmts")
+	results := analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), wholeguard.New(s), "shortstmts")
+	assertGofmtFixes(t, results)
 }
 
 func TestNew_Tests_ReportsTestFiles(t *testing.T) {
 	s := wholeguard.DefaultSettings()
 	s.Tests = true
-	analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), wholeguard.New(s), "tests")
+	results := analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), wholeguard.New(s), "tests")
+	assertGofmtFixes(t, results)
+}
+
+func TestNew_NegativeShortStmts_Fails(t *testing.T) {
+	s := wholeguard.DefaultSettings()
+	s.ShortStmts = -1
+	rec := &recordErrors{}
+	analysistest.Run(rec, analysistest.TestData(), wholeguard.New(s), "skip")
+	if want := "short-stmts is -1; it must be 0 or more"; !slices.ContainsFunc(rec.msgs, func(m string) bool { return strings.Contains(m, want) }) {
+		t.Errorf("errors = %q, want one containing %q", rec.msgs, want)
+	}
+}
+
+type recordErrors struct{ msgs []string }
+
+func (r *recordErrors) Errorf(layout string, args ...any) {
+	r.msgs = append(r.msgs, fmt.Sprintf(layout, args...))
 }
 
 func TestNew_NolintOff_ReportsUnderNolint(t *testing.T) {

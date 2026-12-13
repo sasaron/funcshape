@@ -57,7 +57,13 @@ func newAnalyzer(s *Settings) *analysis.Analyzer {
 		Doc:   "reports functions whose whole body is wrapped in an if statement, and suggests returning early",
 		URL:   "https://github.com/sasaron/funcshape#wholeguard",
 		Flags: *flag.NewFlagSet(name, flag.ExitOnError),
-		Run:   func(pass *analysis.Pass) (any, error) { run(pass, s); return nil, nil },
+		Run: func(pass *analysis.Pass) (any, error) {
+			if s.ShortStmts < 0 {
+				return nil, fmt.Errorf("short-stmts is %d; it must be 0 or more", s.ShortStmts)
+			}
+			run(pass, s)
+			return nil, nil
+		},
 	}
 }
 
@@ -94,7 +100,7 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 		return
 	}
 	// A final return that calls something is the function's other case, not its "nothing to do" exit.
-	if terminates(ifStmt.Body) && hasCall(ret) {
+	if terminates(pass, ifStmt.Body) && hasCall(ret) {
 		return
 	}
 	d := analysis.Diagnostic{
@@ -102,7 +108,8 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 		End:     ifStmt.Body.Lbrace,
 		Message: "the whole function body is wrapped in an if statement; invert the condition and return early",
 	}
-	if fix, ok := suggestFix(pass, ftype, ifStmt, ret); ok {
+	// The source of a cgo file is the translated one, so a fix would rewrite the wrong text.
+	if fix, ok := suggestFix(pass, f, ftype, ifStmt, ret); ok && !f.Cgo {
 		d.SuggestedFixes = []analysis.SuggestedFix{fix}
 	}
 	f.Report(pass, d)
@@ -142,7 +149,11 @@ func defaultCondition(pass *analysis.Pass, e ast.Expr) bool {
 	case token.LAND, token.LOR:
 		return defaultCondition(pass, b.X) && defaultCondition(pass, b.Y)
 	case token.EQL, token.NEQ:
-		if isNil(pass, b.X) || isNil(pass, b.Y) || isEmptyString(b.X) || isEmptyString(b.Y) {
+		if isNil(pass, b.X) || isNil(pass, b.Y) {
+			// An error compared with nil opens an error branch, not a guard around the work.
+			return !isError(pass, b.X) && !isError(pass, b.Y)
+		}
+		if isEmptyString(b.X) || isEmptyString(b.Y) {
 			return true
 		}
 		return lenComparison(pass, b)
@@ -184,6 +195,19 @@ func isNil(pass *analysis.Pass, e ast.Expr) bool {
 	return ok
 }
 
+var errorType, _ = types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+
+func isError(pass *analysis.Pass, e ast.Expr) bool {
+	t := pass.TypesInfo.TypeOf(e)
+	if t == nil {
+		return false
+	}
+	if _, ok := t.(*types.Basic); ok {
+		return false
+	}
+	return types.Implements(t, errorType)
+}
+
 func isEmptyString(e ast.Expr) bool {
 	lit, ok := ast.Unparen(e).(*ast.BasicLit)
 	return ok && lit.Kind == token.STRING && (lit.Value == `""` || lit.Value == "``")
@@ -193,21 +217,24 @@ func isEmptyString(e ast.Expr) bool {
 func countStmts(b *ast.BlockStmt) int {
 	n := 0
 	ast.Inspect(b, func(node ast.Node) bool {
-		switch node.(type) {
+		switch node := node.(type) {
 		case *ast.FuncLit:
 			return false
-		case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause:
-			return true
-		case ast.Stmt:
-			n++
+		case *ast.BlockStmt:
+			n += len(node.List)
+		case *ast.CaseClause:
+			n += len(node.Body)
+		case *ast.CommClause:
+			n += len(node.Body)
 		}
 		return true
 	})
 	return n
 }
 
-func suggestFix(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, ret *ast.ReturnStmt) (analysis.SuggestedFix, bool) {
-	if ifStmt.Init != nil || nameClash(pass, ftype, ifStmt, ret) || hasMultilineRawString(ifStmt.Body) {
+func suggestFix(pass *analysis.Pass, f *filter.File, ftype *ast.FuncType, ifStmt *ast.IfStmt, ret *ast.ReturnStmt) (analysis.SuggestedFix, bool) {
+	terminal := terminates(pass, ifStmt.Body)
+	if !movable(pass, f, ftype, ifStmt, ret, terminal) {
 		return analysis.SuggestedFix{}, false
 	}
 	tf := pass.Fset.File(ifStmt.Pos())
@@ -217,43 +244,24 @@ func suggestFix(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, re
 	}
 	text := func(from, to token.Pos) string { return string(src[tf.Offset(from):tf.Offset(to)]) }
 
-	lineStart := tf.LineStart(tf.Line(ifStmt.Pos()))
-	indent := text(lineStart, ifStmt.Pos())
+	// A //line directive moves Position; the source text needs the physical line.
+	indent := text(tf.LineStart(tf.PositionFor(ifStmt.Pos(), false).Line), ifStmt.Pos())
 	if strings.TrimLeft(indent, " \t") != "" {
 		return analysis.SuggestedFix{}, false
 	}
-	inner := text(ifStmt.Body.Lbrace+1, ifStmt.Body.Rbrace)
-	first, rest, ok := strings.Cut(inner, "\n")
-	braceComment := strings.TrimSpace(first)
-	if !ok || braceComment != "" && !strings.HasPrefix(braceComment, "//") {
+	lines, ifLineComment, ok := bodyLines(text(ifStmt.Body.Lbrace+1, ifStmt.Body.Rbrace), indent)
+	if !ok {
 		return analysis.SuggestedFix{}, false
 	}
-	if braceComment != "" {
-		braceComment = " " + braceComment
-	}
-	lines := strings.Split(rest, "\n")
-	if strings.TrimSpace(lines[len(lines)-1]) != "" {
-		return analysis.SuggestedFix{}, false
-	}
-	lines = lines[:len(lines)-1]
-	for i, l := range lines {
-		lines[i] = strings.TrimPrefix(l, "\t")
-	}
-
-	cond, _ := negate(text, ifStmt.Cond)
-	retText := text(ret.Pos(), ret.End())
+	cond, _ := negate(pass, text, ifStmt.Cond)
+	retText := strings.ReplaceAll(text(ret.Pos(), ret.End()), "\n", "\n\t")
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "if %s {%s\n%s\t%s\n%s}\n", cond, braceComment, indent, retText, indent)
+	fmt.Fprintf(&b, "if %s {%s\n%s\t%s\n%s}\n", cond, ifLineComment, indent, retText, indent)
 	b.WriteString(strings.Join(lines, "\n"))
 
-	if hasCommentBetween(pass, ifStmt.End(), ret.Pos()) {
-		return analysis.SuggestedFix{}, false
-	}
-	var end token.Pos
-	if terminates(ifStmt.Body) {
-		end = ret.End()
-	} else {
+	end := ret.End()
+	if !terminal {
 		b.WriteString("\n" + indent)
 		end = ret.Pos()
 	}
@@ -265,6 +273,51 @@ func suggestFix(pass *analysis.Pass, ftype *ast.FuncType, ifStmt *ast.IfStmt, re
 			NewText: []byte(b.String()),
 		}},
 	}, true
+}
+
+func movable(pass *analysis.Pass, f *filter.File, ftype *ast.FuncType, ifStmt *ast.IfStmt, ret *ast.ReturnStmt, terminal bool) bool {
+	switch {
+	case ifStmt.Init != nil, nameClash(pass, ftype, ifStmt, ret):
+		return false
+	case hasMultilineRawString(ifStmt.Body), hasMultilineRawString(ret):
+		return false
+	case hasComment(f, ifStmt.Pos(), ifStmt.Body.Lbrace), hasComment(f, ifStmt.End(), ret.Pos()):
+		return false
+	case terminal && commentAfterOnLine(pass, f, ret):
+		return false
+	}
+	return true
+}
+
+// bodyLines returns the lines between the braces one level out, and a nolint comment to keep after the new brace.
+func bodyLines(inner, indent string) (lines []string, ifLineComment string, ok bool) {
+	first, rest, ok := strings.Cut(inner, "\n")
+	braceComment := strings.TrimSpace(first)
+	if !ok || braceComment != "" && !strings.HasPrefix(braceComment, "//") {
+		return nil, "", false
+	}
+	lines = strings.Split(rest, "\n")
+	if strings.TrimSpace(lines[len(lines)-1]) != "" {
+		return nil, "", false
+	}
+	lines = lines[:len(lines)-1]
+	for i, l := range lines {
+		lines[i] = strings.TrimPrefix(l, "\t")
+	}
+	switch {
+	case braceComment == "":
+	case isNolint(braceComment):
+		ifLineComment = " " + braceComment
+	default:
+		// The comment describes the body under the old condition, so it moves with the body.
+		lines = append([]string{indent + braceComment}, lines...)
+	}
+	return lines, ifLineComment, true
+}
+
+func isNolint(comment string) bool {
+	text := strings.TrimLeft(comment, "/ ")
+	return text == "nolint" || strings.HasPrefix(text, "nolint:") || strings.HasPrefix(text, "nolint ")
 }
 
 // Moved out of its block, the body would turn := into an assignment or capture the return's names.
@@ -300,12 +353,8 @@ func hasMultilineRawString(n ast.Node) bool {
 	return found
 }
 
-func hasCommentBetween(pass *analysis.Pass, from, to token.Pos) bool {
-	file := enclosingFile(pass, from)
-	if file == nil {
-		return true
-	}
-	for _, g := range file.Comments {
+func hasComment(f *filter.File, from, to token.Pos) bool {
+	for _, g := range f.Comments {
 		if from <= g.Pos() && g.End() <= to {
 			return true
 		}
@@ -313,13 +362,14 @@ func hasCommentBetween(pass *analysis.Pass, from, to token.Pos) bool {
 	return false
 }
 
-func enclosingFile(pass *analysis.Pass, pos token.Pos) *ast.File {
-	for _, f := range pass.Files {
-		if f.FileStart <= pos && pos <= f.FileEnd {
-			return f
+func commentAfterOnLine(pass *analysis.Pass, f *filter.File, ret *ast.ReturnStmt) bool {
+	line := pass.Fset.PositionFor(ret.End(), false).Line
+	for _, g := range f.Comments {
+		if g.Pos() >= ret.End() && pass.Fset.PositionFor(g.Pos(), false).Line == line {
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 func hasCall(ret *ast.ReturnStmt) bool {
@@ -333,7 +383,7 @@ func hasCall(ret *ast.ReturnStmt) bool {
 	return found
 }
 
-func terminates(b *ast.BlockStmt) bool {
+func terminates(pass *analysis.Pass, b *ast.BlockStmt) bool {
 	if len(b.List) == 0 {
 		return false
 	}
@@ -345,8 +395,12 @@ func terminates(b *ast.BlockStmt) bool {
 		if !ok {
 			return false
 		}
-		id, ok := call.Fun.(*ast.Ident)
-		return ok && id.Name == "panic"
+		id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+		if !ok {
+			return false
+		}
+		_, builtin := pass.TypesInfo.Uses[id].(*types.Builtin)
+		return builtin && id.Name == "panic"
 	}
 	return false
 }
@@ -362,11 +416,11 @@ var inverse = map[token.Token]token.Token{
 
 const precUnary = token.UnaryPrec
 
-func negate(text func(from, to token.Pos) string, e ast.Expr) (string, int) {
+func negate(pass *analysis.Pass, text func(from, to token.Pos) string, e ast.Expr) (string, int) {
 	src := func(e ast.Expr) string { return text(e.Pos(), e.End()) }
 	switch e := e.(type) {
 	case *ast.ParenExpr:
-		return negate(text, e.X)
+		return negate(pass, text, e.X)
 	case *ast.UnaryExpr:
 		if e.Op == token.NOT {
 			inner := ast.Unparen(e.X)
@@ -376,12 +430,13 @@ func negate(text func(from, to token.Pos) string, e ast.Expr) (string, int) {
 			return src(inner), precUnary
 		}
 	case *ast.BinaryExpr:
-		if op, ok := inverse[e.Op]; ok {
+		// With NaN, !(x > y) and x <= y differ.
+		if op, ok := inverse[e.Op]; ok && !isFloat(pass, e.X) && !isFloat(pass, e.Y) {
 			return src(e.X) + " " + op.String() + " " + src(e.Y), op.Precedence()
 		}
 		if e.Op == token.LAND || e.Op == token.LOR {
-			x, px := negate(text, e.X)
-			y, py := negate(text, e.Y)
+			x, px := negate(pass, text, e.X)
+			y, py := negate(pass, text, e.Y)
 			op := token.LOR
 			if e.Op == token.LOR {
 				op = token.LAND
@@ -394,6 +449,15 @@ func negate(text func(from, to token.Pos) string, e ast.Expr) (string, int) {
 		return "!" + src(e), precUnary
 	}
 	return "!(" + src(e) + ")", precUnary
+}
+
+func isFloat(pass *analysis.Pass, e ast.Expr) bool {
+	t := pass.TypesInfo.TypeOf(e)
+	if t == nil {
+		return true
+	}
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Info()&(types.IsFloat|types.IsComplex) != 0
 }
 
 func wrap(s string, prec, limit int) string {

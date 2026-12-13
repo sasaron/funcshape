@@ -79,3 +79,23 @@ func noReturn(xs []int) {
 		xs[0]++
 	}
 }
+
+func errorBranch(err error) error {
+	if err != nil {
+		compute()
+		compute()
+		compute()
+		compute()
+	}
+	return nil
+}
+
+func forClauses(xs []int) int {
+	var n int
+	if len(xs) > 0 {
+		for i := 0; i < len(xs); i++ {
+			n += xs[i]
+		}
+	}
+	return n
+}

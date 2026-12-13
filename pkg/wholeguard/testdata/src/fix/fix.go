@@ -116,3 +116,42 @@ func comments(xs []int) int {
 	}
 	return n
 }
+
+func braceNolint(xs []int) int {
+	var n int
+	if len(xs) > 0 { //nolint:errcheck // want `the whole function body is wrapped in an if statement`
+		n = xs[0]
+		n++
+		n++
+		n++
+	}
+	return n
+}
+
+type Pair struct{ A, B int }
+
+func multilineReturn(xs []int) Pair {
+	var n int
+	if len(xs) > 0 { // want `the whole function body is wrapped in an if statement`
+		n = xs[0]
+		n++
+		n++
+		n++
+	}
+	return Pair{
+		A: n,
+		B: n,
+	}
+}
+
+func panic(string) {}
+
+func localPanic(p *Store) int {
+	if p != nil { // want `the whole function body is wrapped in an if statement`
+		p.items = nil
+		p.items = nil
+		p.items = nil
+		panic("x")
+	}
+	return 0
+}

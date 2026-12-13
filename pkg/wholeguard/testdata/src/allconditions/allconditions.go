@@ -21,3 +21,14 @@ func negated(ok bool, n int) int {
 	}
 	return m
 }
+
+func float(x float64) int {
+	var n int
+	if x > 0 { // want `the whole function body is wrapped in an if statement`
+		n++
+		n++
+		n++
+		n++
+	}
+	return n
+}

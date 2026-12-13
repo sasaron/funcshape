@@ -13,9 +13,10 @@ func read(ctx context.Context, lines []Line) ([]Line, error) { return lines, nil
 
 func missing(ctx context.Context, lines []Line) ([]Line, error) {
 	var out []Line
-	if len(lines) <= 0 { // want `the whole function body is wrapped in an if statement`
+	if len(lines) <= 0 {
 		return out, nil
 	}
+	// want `the whole function body is wrapped in an if statement`
 	rows, err := read(ctx, lines)
 	if err != nil {
 		return nil, err
@@ -28,9 +29,10 @@ func missing(ctx context.Context, lines []Line) ([]Line, error) {
 
 func fourStmts(s *Store) int {
 	var n int
-	if s == nil { // want `the whole function body is wrapped in an if statement`
+	if s == nil {
 		return n
 	}
+	// want `the whole function body is wrapped in an if statement`
 	n++
 	n++
 	n++
@@ -41,9 +43,10 @@ func fourStmts(s *Store) int {
 func varsBefore(name string) (int, error) {
 	var n int
 	var err error
-	if name == "" { // want `the whole function body is wrapped in an if statement`
+	if name == "" {
 		return n, err
 	}
+	// want `the whole function body is wrapped in an if statement`
 	n = len(name)
 	if n > 10 {
 		err = errors.New("long")
@@ -54,9 +57,10 @@ func varsBefore(name string) (int, error) {
 
 func joined(s *Store) int {
 	var n int
-	if s == nil || len(s.items) <= 0 { // want `the whole function body is wrapped in an if statement`
+	if s == nil || len(s.items) <= 0 {
 		return n
 	}
+	// want `the whole function body is wrapped in an if statement`
 	n = s.items[0]
 	n++
 	n++
@@ -65,9 +69,10 @@ func joined(s *Store) int {
 }
 
 func terminating(xs []int) int {
-	if len(xs) <= 0 { // want `the whole function body is wrapped in an if statement`
+	if len(xs) <= 0 {
 		return 0
 	}
+	// want `the whole function body is wrapped in an if statement`
 	n := xs[0]
 	n++
 	n++
@@ -76,9 +81,10 @@ func terminating(xs []int) int {
 
 func (s *Store) method() int {
 	var n int
-	if s.items == nil { // want `the whole function body is wrapped in an if statement`
+	if s.items == nil {
 		return n
 	}
+	// want `the whole function body is wrapped in an if statement`
 	n = len(s.items)
 	n++
 	n++
@@ -89,9 +95,10 @@ func (s *Store) method() int {
 func literal() func([]int) int {
 	return func(xs []int) int {
 		var n int
-		if len(xs) <= 0 { // want `the whole function body is wrapped in an if statement`
+		if len(xs) <= 0 {
 			return n
 		}
+		// want `the whole function body is wrapped in an if statement`
 		n = xs[0]
 		n++
 		n++
@@ -102,9 +109,10 @@ func literal() func([]int) int {
 
 func generic[T any](xs []T) []T {
 	var out []T
-	if len(xs) <= 0 { // want `the whole function body is wrapped in an if statement`
+	if len(xs) <= 0 {
 		return out
 	}
+	// want `the whole function body is wrapped in an if statement`
 	out = append(out, xs[0])
 	out = append(out, xs[0])
 	out = append(out, xs[0])
@@ -114,13 +122,61 @@ func generic[T any](xs []T) []T {
 
 func comments(xs []int) int {
 	var n int
-	if len(xs) <= 0 { // want `the whole function body is wrapped in an if statement`
+	if len(xs) <= 0 {
 		return n
 	}
+	// want `the whole function body is wrapped in an if statement`
 	// first
 	n = xs[0]
 	n++ // second
 	n++
 	n++
 	return n
+}
+
+func braceNolint(xs []int) int {
+	var n int
+	if len(xs) <= 0 { //nolint:errcheck // want `the whole function body is wrapped in an if statement`
+		return n
+	}
+	n = xs[0]
+	n++
+	n++
+	n++
+	return n
+}
+
+type Pair struct{ A, B int }
+
+func multilineReturn(xs []int) Pair {
+	var n int
+	if len(xs) <= 0 {
+		return Pair{
+			A: n,
+			B: n,
+		}
+	}
+	// want `the whole function body is wrapped in an if statement`
+	n = xs[0]
+	n++
+	n++
+	n++
+	return Pair{
+		A: n,
+		B: n,
+	}
+}
+
+func panic(string) {}
+
+func localPanic(p *Store) int {
+	if p == nil {
+		return 0
+	}
+	// want `the whole function body is wrapped in an if statement`
+	p.items = nil
+	p.items = nil
+	p.items = nil
+	panic("x")
+	return 0
 }
