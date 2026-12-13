@@ -46,6 +46,6 @@ Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/
 | | wholeguard | namedshadow | unitresult |
 | --- | --- | --- | --- |
 | standard library | 13 | 198 | 0 |
-| `k8s.io/client-go` | 6 | 6 | 0 |
+| `k8s.io/client-go` | 7 | 6 | 0 |
 
 Read on the standard library: of wholeguard's 13 reports, 11 wrap the function's work in `x != nil`, `len(x) > 0` or `s != ""`, and 2 are lazy initializations (`if f.cache == nil { ...build...; f.cache = v }; return f.cache`), which the fix turns into an early return of the cached value. 7 of the 13 come with a fix; for the other 6 the fix is withheld by the cases in [analyzers.md](analyzers.md). namedshadow's reports, in a sample of every 20th, are all `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly; they behave correctly today and change behavior only once a deferred function reads `err`. No code in either returns `(struct{}, error)`.
