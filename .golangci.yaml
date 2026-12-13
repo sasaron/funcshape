@@ -1,0 +1,127 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - exhaustive
+    - nilerr
+    - gosec
+    - misspell
+    - modernize
+    - gocritic
+    - unparam
+    - unconvert
+    - predeclared
+    - wastedassign
+    - thelper
+    - usestdlibvars
+    - nolintlint
+    - cyclop
+    - depguard
+  settings:
+    errcheck:
+      check-type-assertions: true
+    staticcheck:
+      checks:
+        - all
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+        - experimental
+        - opinionated
+      disabled-checks:
+        - hugeParam
+        - unnamedResult
+    exhaustive:
+      default-signifies-exhaustive: true
+    misspell:
+      locale: US
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    cyclop:
+      max-complexity: 15
+    # The import rules of AGENTS.md.
+    depguard:
+      rules:
+        filter:
+          list-mode: strict
+          files:
+            - "**/internal/filter/*.go"
+          allow:
+            - $gostd
+            - golang.org/x/tools
+        analyzers:
+          list-mode: strict
+          files:
+            - "**/internal/{wholeguard,namedshadow,unitresult}/*.go"
+          allow:
+            - $gostd
+            - golang.org/x/tools
+            - github.com/sasaron/funcshape/internal/filter$
+        internal-plugin:
+          list-mode: strict
+          files:
+            - "**/internal/plugin/*.go"
+          allow:
+            - $gostd
+            - golang.org/x/tools
+            - github.com/golangci/plugin-module-register
+            - github.com/sasaron/funcshape/internal/wholeguard$
+            - github.com/sasaron/funcshape/internal/namedshadow$
+            - github.com/sasaron/funcshape/internal/unitresult$
+        pkg-analyzers:
+          list-mode: strict
+          files:
+            - "**/pkg/{wholeguard,namedshadow,unitresult}/*.go"
+            - "!$test"
+          allow:
+            - golang.org/x/tools/go/analysis$
+            - github.com/sasaron/funcshape/internal/wholeguard$
+            - github.com/sasaron/funcshape/internal/namedshadow$
+            - github.com/sasaron/funcshape/internal/unitresult$
+        pkg-tests:
+          list-mode: lax
+          files:
+            - "**/pkg/**/*_test.go"
+          deny:
+            - pkg: github.com/sasaron/funcshape/internal
+              desc: tests under pkg/ use the public API
+        pkg-plugin:
+          list-mode: strict
+          files:
+            - "**/pkg/plugin/*.go"
+            - "!$test"
+          allow:
+            - github.com/sasaron/funcshape/internal/plugin$
+        cmd:
+          list-mode: strict
+          files:
+            - "**/cmd/funcshape/*.go"
+          allow:
+            - $gostd
+            - golang.org/x/tools
+            - github.com/sasaron/funcshape/pkg
+  exclusions:
+    paths:
+      - testdata
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+    goimports:
+      local-prefixes:
+        - github.com/sasaron/funcshape
