@@ -55,7 +55,7 @@ func newAnalyzer(s *Settings) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name:  name,
 		Doc:   "reports functions whose whole body is wrapped in an if statement, and suggests returning early",
-		URL:   "https://github.com/sasaron/funcshape#wholeguard",
+		URL:   "https://github.com/sasaron/funcshape/blob/main/docs/analyzers.md#wholeguard",
 		Flags: *flag.NewFlagSet(name, flag.ExitOnError),
 		Run: func(pass *analysis.Pass) (any, error) {
 			if s.ShortStmts < 0 {
@@ -150,8 +150,8 @@ func defaultCondition(pass *analysis.Pass, e ast.Expr) bool {
 		return defaultCondition(pass, b.X) && defaultCondition(pass, b.Y)
 	case token.EQL, token.NEQ:
 		if isNil(pass, b.X) || isNil(pass, b.Y) {
-			// An error compared with nil opens an error branch, not a guard around the work.
-			return !isError(pass, b.X) && !isError(pass, b.Y)
+			// err != nil opens an error branch, not a guard around the work; err == nil guards the work.
+			return b.Op == token.EQL || !isError(pass, b.X) && !isError(pass, b.Y)
 		}
 		if isEmptyString(b.X) || isEmptyString(b.Y) {
 			return true

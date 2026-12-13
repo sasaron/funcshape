@@ -155,3 +155,15 @@ func localPanic(p *Store) int {
 	}
 	return 0
 }
+
+func save() error { return nil }
+
+func errorNil(err error) error {
+	if err == nil { // want `the whole function body is wrapped in an if statement`
+		err = save()
+		err = save()
+		err = save()
+		err = save()
+	}
+	return err
+}
