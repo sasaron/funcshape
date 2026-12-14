@@ -104,3 +104,58 @@ Not reported:
 - functions listed in `exclude`
 
 An interface the package cannot reach, such as one in a package that imports this one, is not found, and neither is the use of an exported function as a value in another package: exclude the function, or add `var _ I = T{}` in a package that sees both.
+
+## narrowparam
+
+Reports a parameter of an unexported function or method whose type is a struct of the analyzed module, passed by value, with at least `min-fields` fields, when the function reads at most `max-read` of them, fewer than all, uses the parameter no other way, and is about other things than the struct. The report is at the parameter.
+
+With these sets for a function `f` and a parameter `p` of struct type `T`:
+
+- `F(T)`: the fields of `T`
+- `R(f,p)`: the fields `f` reads through `p`
+- `D(f)`: the members `f` touches, as `Type.member` for the fields and methods of the module's types and `pkg.Func` for the module's functions; the standard library and other modules are left out
+- `D_T(f)`: the members in `D(f)` that belong to `T`
+
+`p` is reported when
+
+```text
+1 ≤ |R(f,p)| ≤ max-read   and   |R(f,p)| < |F(T)| ≥ min-fields   and   |D_T(f)| / |D(f)| < max-affinity
+```
+
+The last ratio is the share of the function's attention that goes to `T`, the LAA of Lanza and Marinescu's Feature Envy applied to a function. A function whose members are mostly `T`'s, such as `isOpen(o Order) bool { return o.Status == "open" }`, answers a question about `T` and is better off taking it. When a call in the package builds `T` as a composite literal only to pass it, the report says so.
+
+```go
+// reported: markSent reads only Invoice.ID of the 6 fields of Invoice
+func (s Sender) markSent(ctx context.Context, tx Tx, inv Invoice) error {
+	now := s.Clock.Now()
+	if err := tx.MarkSent(ctx, inv.ID, now); err != nil {
+		return err
+	}
+	return s.Log.Record(ctx, "sent", now)
+}
+
+// instead
+func (s Sender) markSent(ctx context.Context, tx Tx, invoiceID string) error {
+	now := s.Clock.Now()
+	if err := tx.MarkSent(ctx, invoiceID, now); err != nil {
+		return err
+	}
+	return s.Log.Record(ctx, "sent", now)
+}
+```
+
+A field read through an embedded field counts as reading the embedded field. In `D(f)`, a member belongs to the type that declares it: a field promoted from an embedded struct is that struct's, and a promoted `sync.Mutex.Lock` is the standard library's and not counted. Not reported:
+
+- a pointer to a struct: narrowing it moves the read to the caller, so a closure, a loop, a branch or a nil pointer would behave differently
+- a parameter the function reads no field of (unparam and revive's `unused-parameter` cover that), or reads every field of
+- a parameter the function passes, assigns or returns whole, takes the address of, calls a method on, or writes a field of (by assignment, `++`, `--` or as a `range` variable), a field of which it calls a pointer method on or slices as an array, or a field it passes to `unsafe.Offsetof`
+- a read field that is unexported: the type hides its state, and the caller cannot pass the field instead
+- a struct of another module, such as `url.URL`: reading one field of a library's large struct is normal
+- an exported function or method, unless `exported` is set: an exported parameter type is the API's choice, such as a domain rule that takes the entity it decides about
+- a function whose signature is fixed from outside, found as in unitresult: a method that implements an interface, or a function the package uses as a value
+- a function literal, whose signature is the callee's
+- a read field whose type the function's package cannot name: an unexported type of another package, or a type in an `internal` package it cannot import
+- a function with the same name in a file the build excludes, such as `f_linux.go` next to `f_darwin.go`: that version may use the parameter whole
+- a function whose members are at least `max-affinity` (default 0.25) the struct's: it answers a question about the struct
+
+A helper that answers a question about the struct can still be reported when it touches many other members, and a function that passes the struct down for one ID can be left out when it touches few. `//nolint:narrowparam` keeps a report that should stay.

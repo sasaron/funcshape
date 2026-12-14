@@ -2,19 +2,20 @@
 
 ## Background
 
-Three function shapes recur in Go code reviews and no common linter reports them.
+Four function shapes recur in Go code reviews and no common linter reports them.
 
 - A function whose whole body sits inside `if len(x) > 0 { ... }`, followed by `return`. revive's `early-return` reports `if`/`else` chains, and with `allowJump` an `if` that ends its block, but not an `if` followed by a `return` (revive v1.17.1, `internal/ifelse`).
 - `x, err := f()` in an inner scope of a function whose result is named `err`. govet's `shadow` reports it among every other shadowed variable, and is noisy enough that it is rarely enabled.
 - A named function returning `(struct{}, error)`, left over from moving the body of a callback for a generic helper (`InTx[T]`) into its own function.
+- A function that takes a whole struct, such as a use case's input or an entity, and reads one field of it, which Eder et al. call stamp coupling (the callee does not need all the data it is passed; Myers's stamp coupling is only the sharing of a data structure). unparam reports parameters that are unused or always get the same value, and staticcheck's `unused` reports fields no code uses; none counts the fields one function reads. `interfacer`, which narrowed parameters to interfaces, was deprecated because it suggested bad interfaces, and is not in golangci-lint v2.
 
 ## Goals and scope
 
 Goals:
 
-- One analyzer per rule: `wholeguard`, `namedshadow`, `unitresult`.
+- One analyzer per rule: `wholeguard`, `namedshadow`, `unitresult`, `narrowparam`.
 - Run them from a multichecker command and from golangci-lint as module plugins, with the same settings and the same `//nolint` rules.
-- Report at the place to change: the `if`, the `:=` identifier, the result list.
+- Report at the place to change: the `if`, the `:=` identifier, the function name, the parameter.
 - A suggested fix for `wholeguard`, formatted as gofmt would.
 
 Not goals:
@@ -37,6 +38,8 @@ internal/filter        file selection and nolint handling shared by the analyzer
 internal/wholeguard    the analyzers: Settings, DefaultSettings, New, Analyzer with flags
 internal/namedshadow
 internal/unitresult
+internal/narrowparam
+internal/fixedsig       functions whose signature is fixed by an interface or by being passed as a value
 internal/plugin        one golangci-lint module plugin per analyzer
 pkg/<analyzer>         aliases and one-statement functions over internal/<analyzer>
 pkg/plugin             imports internal/plugin for its registrations
@@ -93,15 +96,35 @@ For each `FuncDecl` it checks that the signature's results are an unnamed empty 
 - functions referenced other than as a call's callee, found from `TypesInfo.Uses`;
 - entries of `exclude`, matched as `F`, `T.M`, `path.F` or `path.T.M`.
 
-Interfaces and function values are collected only when a package has a candidate.
+Interfaces and function values are collected only when a package has a candidate. This search is `internal/fixedsig`, which narrowparam shares.
+
+### narrowparam
+
+For each `FuncDecl` with a body, unexported unless `exported` is set, it takes the parameters whose type is a named struct, passed by value, declared in the analyzed module (`pass.Module`; the package itself when the driver gives no module) with at least `min-fields` fields. A pointer is left out: the field narrowed from it would be read at the call instead of where the body reads it, which changes what a closure, a loop or a branch sees and turns a nil pointer the body never reads into a panic at the caller. Functions whose signature `internal/fixedsig` finds fixed are skipped, and so are functions whose name, with the receiver's type name, also appears in `pass.IgnoredFiles`, parsed for syntax only, since another build's version may use the parameter whole.
+
+In the body, each use of the parameter must be the base of a field selection (`TypesInfo.Selections` of kind `FieldVal`); the field counted is the top-level one, `Index()[0]`. The parameter counts as used whole, and is not reported, when it is used any other way, when an assignment, `++`, `--`, `&`, a `range` with `=`, or the slicing of an array reaches it through fields, indexes or dereferences, when a method with a pointer receiver is called on one of its fields, or when it is in an argument of `unsafe.Offsetof`. It is reported when the fields read number from 1 to `max-read`, fewer than the struct has, are all exported, and have types the function's package can name (no unexported type of another package, no type of an `internal` package it cannot import).
+
+Then it measures how much of the function is about `T`. `D(f)` is the set of members the body selects (`TypesInfo.Selections`, fields and methods) and the package-level functions it uses, both limited to the module. A member is keyed by its object and by the type that declares it, found by following `Selection.Index()` through embedded fields for a field and from the receiver for a method, so a promoted `sync.Mutex.Lock` belongs to `sync.Mutex` and two types named `Order` in different packages do not share members. `D_T(f)` is the part declared by `T`. The parameter is reported only when `|D_T(f)| / |D(f)| < max-affinity`; at or above it, the function is about `T`. A value above 1 turns this off. This is the LAA of Lanza and Marinescu's Feature Envy (the share of the attributes a method uses that are its own class's), with the function's parameter type in place of the class. The standard library and other modules are left out of the sets, as JMove (Sales et al.) leaves out `java.lang` and `java.util`; otherwise every function would count the same `context` and `time` members. Calls in the package that pass `T` as a composite literal are counted and named in the message: generic instantiations and method expressions (whose receiver comes first) are followed, a call such as `f(pair())` counts without a literal, and calls in `_test.go` files count only for a function declared in one, so the package and its test variant report the same.
+
+The ratio separates the two kinds of report the first version mixed. On one application (the 1,892 non-test Go files of its `internal/` and `cmd/` trees), 22 of 87 reports read evenly were labeled by hand: 14 took a struct to read one ID or flag in a function that also used transactions, ID generators and other types, and 8 were small helpers about the struct, such as `lineOf(o Order, sku string)`. Because each reads one field of `T`, the ratio is close to `1/|D(f)|`: of the 22, 9 touched 4 members or fewer, 1 touched 5 and 12 touched 6 to 20, and the helpers were all among the 10 smaller ones. With `max-affinity` 0.25, 19 of the 22 agree with the labels (2 functions to narrow, which touch 4 members or fewer, are left out, and 1 helper stays), and the application has 48 reports. Of 11 reports outside the 22, read afterwards, 9 or 10 were functions to narrow. Exported functions stay out by default because their parameter types are part of the API, often a domain rule that takes the entity; with them the application had 60 reports. The threshold is fitted to these 22 functions; it has no other basis, and the setting exists to change it.
+
+Other measures were considered and not used:
+
+- `|R(f,p)| / |F(T)|`, the share of the struct used (Eder et al.'s stamp coupling, Steimann et al.'s ACD for types): every report reads one field, so it cannot separate the two kinds; `max-read` and `min-fields` already bound it.
+- Jaccard, Dice, Ochiai and Kulczynski between `D(f)` and `T`'s members: on binary sets Dice and Tanimoto rank as Jaccard does and cosine equals Ochiai, and with `|R(f,p)| = 1` they all reduce to a function of `|D(f)|` and `|F(T)|`. Studies that compare such coefficients for placing classes in packages (Terra et al. 2013) and for recommending Extract Method (Silva et al. 2014) found that the choice matters; this rule does not need one.
+- The share of calls that build `T` only to pass it: none of the 22 had such a call, so it is reported as context, not used as a condition.
 
 ## Alternatives considered
+
+- narrowparam with only the share of the struct used. Rejected: it reported helpers about the struct as often as functions to narrow (8 and 14 of 22).
 
 - Packages at the module root instead of `internal/` and `pkg/`. Rejected: `pkg/` stays a list of what callers may use, and the analyzers can change inside `internal/`.
 - One golangci-lint plugin for all analyzers. Rejected: issues would be named after the plugin, so `//nolint:wholeguard` would not match.
 - Putting the plugin in a nested module to keep the root module on `golang.org/x/tools` only. Rejected: two tag series (`v0.1.0`, `plugin/v0.1.0`) and a `go.mod` bump in the plugin module per release, for one dependency that itself depends only on `golang.org/x/tools`.
 - Letting golangci-lint alone handle `//nolint` and generated files. Rejected for the command: it has no such filter. Kept for the plugin's `//nolint`, as described above.
 - Reporting `unitresult` functions passed as values. Rejected: the receiving parameter fixes the signature, and wrapping it in a literal only moves the `struct{}`.
+- narrowparam suggesting an interface for the parameter, as `interfacer` did. Rejected: a struct read for one field is narrowed to the field, not to an interface.
+- narrowparam checking structs of any module. Rejected: reading one field of a library's struct, such as `url.URL`, is normal, and the caller cannot change that type.
 - A `lockonly` analyzer that guesses lock functions by name. Not included: it depends on one code base's naming of transactions and lock methods, which a general analyzer can only guess.
 
 ## Risks and open questions
@@ -109,12 +132,25 @@ Interfaces and function values are collected only when a package has a candidate
 - `unitresult` sees one package. Interfaces in packages that import it, and exported functions passed as values from other packages, are not found; the user excludes the function or adds `var _ I = T{}` where both are visible.
 - `namedshadow` reports 198 places in the standard library with default settings. In a sample of every 20th report, all were `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly: correct until a deferred function reads `err`. Whether the default should require a `defer` in the function is open; the measurements to decide it are the reports kept by `scripts/measure.sh`.
 - `wholeguard`'s rule for terminating bodies relies on "the final return calls a function". A final `return x.field` that is the main path is still reported.
+- narrowparam's `max-affinity` 0.25 is fitted to 22 functions of one application. Other code may need another value.
+- narrowparam decides that a package belongs to the module by its path prefix, so a nested module whose path extends this one's counts as the same module.
+- narrowparam reports functions used as values only in `_test.go` files. Whether a name pattern such as `...Of` should exclude them is open.
 - golangci-lint's module plugin API (`plugin-module-register` v0.1.x) is pre-1.0.
 
 ## Verification
 
-- `analysistest` through `pkg/`, one testdata package per behavior: reported shapes, not-reported shapes, boundaries (statement limit, `else`, function literals, generics, interface methods and embedding, type switches, generated files, cgo files, `//line` directives, `_test.go` files, stacked `//nolint`), and each setting.
+- `analysistest` through `pkg/`, one testdata package per behavior: reported shapes, not-reported shapes, boundaries (statement limit, `else`, function literals, generics, interface methods and embedding, type switches, generated files, cgo files, `//line` directives, `_test.go` files, stacked `//nolint`), and each setting. narrowparam's structs of the module across packages are tested on a module under `testdata/mod`, because analysistest gives `pass.Module` only in module mode.
 - `analysistest.RunWithSuggestedFixes` with `.golden` files for `wholeguard`, plus a check that the fixed source equals its `gofmt` output and that at least one fix was suggested: analysistest formats before comparing, and skips the golden file of a source without fixes.
 - A test that the plugin registers each analyzer under its own name and rejects unknown settings.
 - CI builds golangci-lint with this checkout as a module plugin and runs it on this repository, and checks that testdata and golden files are gofmt-formatted.
 - `scripts/measure.sh` on the standard library and `k8s.io/client-go`; the counts are in the README.
+
+## References
+
+- M. Lanza, R. Marinescu, Object-Oriented Metrics in Practice, Springer, 2006: Feature Envy, ATFD, LAA, FDP. The detection strategy and LAA were read in course notes, not in the book; PMD's `GodClassRule` confirms ATFD only.
+- N. Tsantalis, A. Chatzigeorgiou, Identification of Move Method Refactoring Opportunities, IEEE TSE 35(3), 2009: Jaccard distance between a method's and a class's entity sets.
+- R. Terra et al., Measuring the Structural Similarity between Source Code Entities, SEKE 2013: 18 similarity coefficients compared on 111 systems of the Qualitas Corpus.
+- Silva, Terra, Valente, Recommending Automated Extract Method Refactorings, ICPC 2014, pp. 146-156.
+- V. Sales et al., Recommending Move Method Refactorings Using Dependency Sets, WCRE 2013 (read through the master's thesis of V. Madureira Sales): dependency sets without java.lang and java.util.
+- F. Steimann, P. Mayer, A. Meißner, Decoupling Classes with Inferred Interfaces, SAC 2006: ACD.
+- L. Briand, J. Daly, J. Wüst, A Unified Framework for Coupling Measurement in Object-Oriented Systems, ISERN-96-14: Myers's coupling levels and Eder et al.'s interaction coupling.

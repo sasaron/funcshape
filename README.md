@@ -5,13 +5,14 @@
 [![ci](https://img.shields.io/github/actions/workflow/status/sasaron/funcshape/ci.yml?branch=main&label=ci&logo=github)](https://github.com/sasaron/funcshape/actions/workflows/ci.yml)
 [![openssf scorecard](https://api.scorecard.dev/projects/github.com/sasaron/funcshape/badge)](https://scorecard.dev/viewer/?uri=github.com/sasaron/funcshape)
 
-funcshape reports three function shapes that existing linters do not:
+funcshape reports four function shapes that existing linters do not:
 
 | Analyzer | Reports | Fix |
 | --- | --- | --- |
 | [wholeguard](docs/analyzers.md#wholeguard) | a function body wrapped in one `if` followed by a `return` | yes |
 | [namedshadow](docs/analyzers.md#namedshadow) | `:=` that shadows a named result | no |
 | [unitresult](docs/analyzers.md#unitresult) | a named function that returns `(struct{}, error)` | no |
+| [narrowparam](docs/analyzers.md#narrowparam) | an unexported function that reads one field of a struct parameter | no |
 
 They are [`golang.org/x/tools/go/analysis`](https://pkg.go.dev/golang.org/x/tools/go/analysis) analyzers, run by the `funcshape` command or by golangci-lint as [module plugins](https://golangci-lint.run/plugins/module-plugins/), one linter per analyzer.
 
@@ -37,7 +38,7 @@ go install github.com/sasaron/funcshape/cmd/funcshape@latest
 
 Binaries for Linux, macOS and Windows are on the [releases](https://github.com/sasaron/funcshape/releases) page. The packages to import are under `pkg/`:
 
-- `github.com/sasaron/funcshape/pkg/wholeguard`, `pkg/namedshadow` and `pkg/unitresult`: each analyzer, with `Settings`, `DefaultSettings`, `New` and `Analyzer`
+- `github.com/sasaron/funcshape/pkg/wholeguard`, `pkg/namedshadow`, `pkg/unitresult` and `pkg/narrowparam`: each analyzer, with `Settings`, `DefaultSettings`, `New` and `Analyzer`
 - `github.com/sasaron/funcshape/pkg/plugin`: registers the golangci-lint module plugins
 
 ## Usage
@@ -67,6 +68,7 @@ linters:
     - wholeguard
     - namedshadow
     - unitresult
+    - narrowparam
   settings:
     custom:
       wholeguard:
@@ -74,6 +76,8 @@ linters:
       namedshadow:
         type: module
       unitresult:
+        type: module
+      narrowparam:
         type: module
 ```
 
