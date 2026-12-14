@@ -127,7 +127,8 @@ type checker struct {
 func (c *checker) check(fd *ast.FuncDecl) (analysis.Diagnostic, bool) {
 	fn, ok := c.pass.TypesInfo.Defs[fd.Name].(*types.Func)
 	// A constructor builds its type from the parameters; taking a struct of them is Introduce Parameter Object.
-	if !ok || constructor(fn) {
+	// A function with type parameters of its own cannot become a method: Go methods take none.
+	if !ok || constructor(fn) || fn.Signature().TypeParams().Len() > 0 {
 		return analysis.Diagnostic{}, false
 	}
 	var own *types.TypeName
@@ -199,24 +200,18 @@ type usage struct {
 // touch says little about which of the module's types the function belongs to.
 func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 	u := usage{fields: map[*types.TypeName]map[types.Object]bool{}, touched: map[member]bool{}, reads: map[*types.TypeName][]token.Pos{}}
+	written := writes(pass, body)
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
+		case *ast.FuncLit:
+			// A comparator handed to slices.SortFunc belongs beside the sort, as a comparator function does. Other
+			// literals, such as the predicate of slices.ContainsFunc, are part of what the function does.
+			if sig, ok := pass.TypesInfo.TypeOf(n).(*types.Signature); ok && compared(sig) != nil {
+				return false
+			}
 		case *ast.SelectorExpr:
-			sel := pass.TypesInfo.Selections[n]
-			if sel == nil {
-				return true
-			}
-			owner := declaringType(sel)
-			if owner == nil || !sameModule(pass, owner.Pkg()) {
-				return true
-			}
-			u.touched[member{owner: owner, obj: sel.Obj()}] = true
-			if sel.Kind() == types.FieldVal {
-				if u.fields[owner] == nil {
-					u.fields[owner] = map[types.Object]bool{}
-				}
-				u.fields[owner][sel.Obj()] = true
-				u.reads[owner] = append(u.reads[owner], n.Pos())
+			if !written[n] {
+				u.selector(pass, n)
 			}
 		case *ast.CompositeLit:
 			if t := namedOf(pass.TypesInfo.TypeOf(n)); t != nil && t.Pkg() != nil && t.Pkg() != pass.Pkg {
@@ -230,6 +225,92 @@ func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 		return true
 	})
 	return u
+}
+
+// selector records a field read or a method used through n, when its type is the module's.
+func (u usage) selector(pass *analysis.Pass, n *ast.SelectorExpr) {
+	sel := pass.TypesInfo.Selections[n]
+	if sel == nil {
+		return
+	}
+	owner := declaringType(sel)
+	if owner == nil || !sameModule(pass, owner.Pkg()) {
+		return
+	}
+	u.touched[member{owner: owner, obj: sel.Obj()}] = true
+	if sel.Kind() != types.FieldVal {
+		return
+	}
+	if u.fields[owner] == nil {
+		u.fields[owner] = map[types.Object]bool{}
+	}
+	u.fields[owner][sel.Obj()] = true
+	u.reads[owner] = append(u.reads[owner], n.Pos())
+}
+
+// writes returns the selectors the body assigns to, increments or appends to itself, as in x.n = 1, x.n++,
+// x.items[i] = v and x.items = append(x.items, v). Setting a field is not reading it: counted as reads, a function
+// that fills a struct looks like it envies the struct.
+func writes(pass *analysis.Pass, body *ast.BlockStmt) map[*ast.SelectorExpr]bool {
+	w := map[*ast.SelectorExpr]bool{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			for i, lhs := range n.Lhs {
+				sel := changed(lhs)
+				if sel == nil {
+					continue
+				}
+				w[sel] = true
+				if len(n.Lhs) == len(n.Rhs) {
+					if arg := appended(pass, n.Rhs[i]); arg != nil && types.ExprString(arg) == types.ExprString(sel) {
+						w[arg] = true
+					}
+				}
+			}
+		case *ast.IncDecStmt:
+			if sel := changed(n.X); sel != nil {
+				w[sel] = true
+			}
+		}
+		return true
+	})
+	return w
+}
+
+// changed returns the selector an assignment changes: x.f in x.f, x.f[i] and *x.f.
+func changed(e ast.Expr) *ast.SelectorExpr {
+	for {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			return x
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.ParenExpr:
+			e = x.X
+		default:
+			return nil
+		}
+	}
+}
+
+// appended returns the first argument of a call to the built-in append, when it is a selector.
+func appended(pass *analysis.Pass, e ast.Expr) *ast.SelectorExpr {
+	call, ok := e.(*ast.CallExpr)
+	if !ok || len(call.Args) == 0 {
+		return nil
+	}
+	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	if b, ok := pass.TypesInfo.Uses[id].(*types.Builtin); !ok || b.Name() != "append" {
+		return nil
+	}
+	sel, _ := ast.Unparen(call.Args[0]).(*ast.SelectorExpr)
+	return sel
 }
 
 // target returns the type other than own whose fields the body reads most, with the fields read of every type
@@ -293,17 +374,23 @@ func constructor(fn *types.Func) bool {
 // comparator reports the shape slices.SortFunc and slices.EqualFunc take, which compares two values of t
 // and belongs beside the sort, not on t.
 func comparator(fn *types.Func, t *types.TypeName) bool {
-	sig := fn.Signature()
+	return compared(fn.Signature()) == t
+}
+
+// compared returns the type a signature compares: two parameters of one named type and an int or bool result.
+func compared(sig *types.Signature) *types.TypeName {
 	if sig.Params().Len() != 2 || sig.Results().Len() != 1 {
-		return false
+		return nil
 	}
-	for v := range sig.Params().Variables() {
-		if namedOf(v.Type()) != t {
-			return false
-		}
+	t := namedOf(sig.Params().At(0).Type())
+	if t == nil || namedOf(sig.Params().At(1).Type()) != t {
+		return nil
 	}
 	basic, ok := sig.Results().At(0).Type().Underlying().(*types.Basic)
-	return ok && (basic.Kind() == types.Int || basic.Kind() == types.Bool)
+	if !ok || basic.Kind() != types.Int && basic.Kind() != types.Bool {
+		return nil
+	}
+	return t
 }
 
 // declaringType is the type that declares the selected field or method, following embedded fields, so a

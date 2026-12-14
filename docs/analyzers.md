@@ -208,13 +208,14 @@ func (l List) Unplaced() []Moved {
 }
 ```
 
-The fix is Move Method when the whole function is about `T`, and Extract Method when only a part is, as above. A field is counted once however often it is read, and belongs to the type that declares it, so a field promoted from an embedded struct is that struct's. Fields set in a composite literal are written, not read, and do not count. Not reported:
+The fix is Move Method when the whole function is about `T`, and Extract Method when only a part is, as above. A field is counted once however often it is read, and belongs to the type that declares it, so a field promoted from an embedded struct is that struct's. Fields set in a composite literal are written, not read, and do not count; nor do fields assigned to (`x.f = v`, `x.f[i] = v`), incremented (`x.n++`, `x.n += 1`) or appended to themselves (`x.items = append(x.items, v)`). Reads inside a function literal count for the enclosing function, as the predicate of `slices.ContainsFunc` is part of what it does, except in a literal of the comparator shape below. Not reported:
 
 - a type declared in another package, unless `other-packages` is set: Go declares methods only in the type's package, and a function in another package that reads a type's fields is usually a layer converting it, such as a store writing an entity to a row
 - a function whose reads of `T`'s fields go mostly, half or more, into composite literals of another package's types: it converts `T` at a boundary, such as into a protobuf message, and `T` should not know that type
 - a type declared in a generated file, where no method can be added
 - a constructor, named `New`, `NewX` or `newX`: taking its parameters as a struct is Introduce Parameter Object, not envy
 - a comparator, a function of two `T` that returns an `int` or a `bool`, as `slices.SortFunc` and `slices.EqualFunc` take: it belongs beside the sort
+- a function with type parameters of its own: Go methods take none, so it cannot move to `T`
 - a function whose signature is fixed from outside, found as in unitresult: a method that implements an interface, or a function the package uses as a value
 - a function literal
 
