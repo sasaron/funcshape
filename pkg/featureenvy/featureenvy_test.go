@@ -156,3 +156,12 @@ func messages(a *analysis.Analyzer, dir string, patterns ...string) []string {
 	slices.Sort(got)
 	return got
 }
+
+func TestNew_ConversionsOff_SkipsConversionsInThePackage(t *testing.T) {
+	s := featureenvy.DefaultSettings()
+	s.Conversions = false
+	want := []string{"describe reads 5 fields of Action; move it, or the part that reads them, to a method of Action"}
+	if got := messages(featureenvy.New(s), analysistest.TestData(), "report"); !slices.Equal(got, want) {
+		t.Errorf("messages = %q, want %q", got, want)
+	}
+}

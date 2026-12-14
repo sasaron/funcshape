@@ -34,6 +34,10 @@ type Settings struct {
 	// MinTargetShare is the share of the members a function touches that must belong to the type it envies,
 	// so that a function spread over many types, such as one that wires them together, is not reported.
 	MinTargetShare float64 `json:"min-target-share"`
+	// Conversions reports a function that converts T into another type of its package, building that
+	// type's composite literal from T's fields. Off, such a function is skipped: a conversion written once is
+	// usually best kept where it is, but one written in several functions is skipped too.
+	Conversions bool `json:"conversions"`
 	// OtherPackages also reports types declared in other packages of the module.
 	OtherPackages bool `json:"other-packages"`
 	// Tests includes _test.go files.
@@ -44,7 +48,7 @@ type Settings struct {
 
 // DefaultSettings returns the settings the command line starts from.
 func DefaultSettings() Settings {
-	return Settings{MinForeignFields: 5, MaxProviders: 3, MaxOwnShare: 1.0 / 3, MinTargetShare: 0.5, Nolint: true}
+	return Settings{MinForeignFields: 5, MaxProviders: 3, MaxOwnShare: 1.0 / 3, MinTargetShare: 0.5, Conversions: true, Nolint: true}
 }
 
 // Analyzer uses DefaultSettings, changed through its flags.
@@ -57,6 +61,7 @@ func newWithFlags() *analysis.Analyzer {
 	a.Flags.IntVar(&s.MaxProviders, "max-providers", s.MaxProviders, "most types whose fields a reported function reads, its receiver aside")
 	a.Flags.Float64Var(&s.MaxOwnShare, "max-own-share", s.MaxOwnShare, "share of the fields read belonging to the receiver from which on a function is not reported")
 	a.Flags.Float64Var(&s.MinTargetShare, "min-target-share", s.MinTargetShare, "share of the touched members that must belong to the envied type")
+	a.Flags.BoolVar(&s.Conversions, "conversions", s.Conversions, "report functions converting the envied type into another type of its package")
 	a.Flags.BoolVar(&s.OtherPackages, "other-packages", s.OtherPackages, "also report types declared in other packages of the module")
 	a.Flags.BoolVar(&s.Tests, "tests", s.Tests, "include _test.go files")
 	a.Flags.BoolVar(&s.Nolint, "nolint", s.Nolint, "honor //nolint:featureenvy comments")
@@ -172,6 +177,9 @@ func (c *checker) excluded(fn *types.Func, u usage, target *types.TypeName) bool
 	if c.generated[c.pass.Fset.File(target.Pos())] || comparator(fn, target) || u.converts(target) || u.passes(target) {
 		return true
 	}
+	if !c.s.Conversions && u.convertsLocally(target) {
+		return true
+	}
 	// Collected on first use: most functions are not reported.
 	if c.fixed == nil {
 		c.fixed = fixedsig.New(c.pass)
@@ -194,6 +202,8 @@ type usage struct {
 	reads map[*types.TypeName][]token.Pos
 	// literals are the composite literals of types declared in another package.
 	literals []*ast.CompositeLit
+	// local are the composite literals of the package's own types, by their type.
+	local map[*ast.CompositeLit]*types.TypeName
 	// passed holds where a field is read only to be handed to a function as an argument.
 	passed map[token.Pos]bool
 }
@@ -204,7 +214,7 @@ type usage struct {
 func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 	u := usage{
 		fields: map[*types.TypeName]map[types.Object]bool{}, touched: map[member]bool{}, reads: map[*types.TypeName][]token.Pos{},
-		passed: map[token.Pos]bool{},
+		passed: map[token.Pos]bool{}, local: map[*ast.CompositeLit]*types.TypeName{},
 	}
 	written := writes(pass, body)
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -222,9 +232,7 @@ func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 		case *ast.CallExpr:
 			u.call(pass, n)
 		case *ast.CompositeLit:
-			if t := namedOf(pass.TypesInfo.TypeOf(n)); t != nil && t.Pkg() != nil && t.Pkg() != pass.Pkg {
-				u.literals = append(u.literals, n)
-			}
+			u.literal(pass, n)
 		case *ast.Ident:
 			if fn, ok := pass.TypesInfo.Uses[n].(*types.Func); ok && fn.Signature().Recv() == nil && sameModule(pass, fn.Pkg()) {
 				u.touched[member{obj: fn.Origin()}] = true
@@ -233,6 +241,17 @@ func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 		return true
 	})
 	return u
+}
+
+// literal records a composite literal of the module's or another package's named type.
+func (u *usage) literal(pass *analysis.Pass, n *ast.CompositeLit) {
+	switch t := namedOf(pass.TypesInfo.TypeOf(n)); {
+	case t == nil || t.Pkg() == nil:
+	case t.Pkg() != pass.Pkg:
+		u.literals = append(u.literals, n)
+	default:
+		u.local[n] = t
+	}
 }
 
 // call records the arguments of a call to the module's own function or method that are a field as it is, as
@@ -400,6 +419,21 @@ func (u usage) converts(t *types.TypeName) bool {
 	for _, pos := range u.reads[t] {
 		for _, lit := range u.literals {
 			if lit.Pos() <= pos && pos < lit.End() {
+				in++
+				break
+			}
+		}
+	}
+	return 2*in >= len(u.reads[t])
+}
+
+// convertsLocally reports whether most reads of t's fields, half or more, go into literals of another type of
+// t's package: the function converts t into that type, as an export builds its rows.
+func (u usage) convertsLocally(t *types.TypeName) bool {
+	in := 0
+	for _, pos := range u.reads[t] {
+		for lit, lt := range u.local {
+			if lt != t && lit.Pos() <= pos && pos < lit.End() {
 				in++
 				break
 			}

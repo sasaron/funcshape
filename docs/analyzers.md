@@ -220,4 +220,4 @@ The fix is Move Method when the whole function is about `T`, and Extract Method 
 - a function whose signature is fixed from outside, found as in unitresult: a method that implements an interface, or a function the package uses as a value
 - a function literal
 
-A function that converts `T` into another type of the same package is reported. When the conversion is written once, the report is usually best kept with `//nolint:featureenvy`; when it is written in several places, as in the example, extracting it removes the duplication.
+A function that converts `T` into another type of the same package is reported. When the conversion is written once, the report is usually best kept with `//nolint:featureenvy`; when it is written in several places, as in the example, extracting it removes the duplication. With `conversions: false`, a function whose reads of `T`'s fields go half or more into literals of another type of the package is skipped, whether the conversion is written once or in several places.

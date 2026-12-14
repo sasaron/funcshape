@@ -45,6 +45,7 @@ Every setting is a flag of the command, prefixed with the analyzer's name (`-who
 | `max-providers` | 3 | most types whose fields a reported function reads, its receiver aside (FDP); 1 or more |
 | `max-own-share` | 0.333 (1/3) | share of the fields read that belong to the receiver from which on a function is not reported (LAA) |
 | `min-target-share` | 0.5 | share of the members a function touches that must belong to the envied type |
+| `conversions` | true | report a function that converts the envied type into another type of its package; false skips it when half or more of the reads go into that type's literals |
 | `other-packages` | false | also report types declared in other packages of the module |
 | `tests` | false | include `_test.go` files |
 
