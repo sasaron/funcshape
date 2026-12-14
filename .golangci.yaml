@@ -68,7 +68,7 @@ linters:
         analyzers:
           list-mode: strict
           files:
-            - "**/internal/{wholeguard,namedshadow,unitresult,narrowparam}/*.go"
+            - "**/internal/{wholeguard,namedshadow,unitresult,narrowparam,featureenvy}/*.go"
           allow:
             - $gostd
             - golang.org/x/tools
@@ -86,10 +86,11 @@ linters:
             - github.com/sasaron/funcshape/internal/namedshadow$
             - github.com/sasaron/funcshape/internal/unitresult$
             - github.com/sasaron/funcshape/internal/narrowparam$
+            - github.com/sasaron/funcshape/internal/featureenvy$
         pkg-analyzers:
           list-mode: strict
           files:
-            - "**/pkg/{wholeguard,namedshadow,unitresult,narrowparam}/*.go"
+            - "**/pkg/{wholeguard,namedshadow,unitresult,narrowparam,featureenvy}/*.go"
             - "!$test"
           allow:
             - golang.org/x/tools/go/analysis$
@@ -97,6 +98,7 @@ linters:
             - github.com/sasaron/funcshape/internal/namedshadow$
             - github.com/sasaron/funcshape/internal/unitresult$
             - github.com/sasaron/funcshape/internal/narrowparam$
+            - github.com/sasaron/funcshape/internal/featureenvy$
         pkg-tests:
           list-mode: lax
           files:

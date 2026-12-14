@@ -159,3 +159,65 @@ A field read through an embedded field counts as reading the embedded field. In 
 - a function whose members are at least `max-affinity` (default 0.25) the struct's: it answers a question about the struct
 
 A helper that answers a question about the struct can still be reported when it touches many other members, and a function that passes the struct down for one ID can be left out when it touches few. `//nolint:narrowparam` keeps a report that should stay.
+
+## featureenvy
+
+Reports a function or method that reads the fields of one other type of its package more than it reads its receiver's, Feature Envy in [Refactoring](https://refactoring.com/catalog/) and in [refactoring.guru](https://refactoring.guru/smells/feature-envy). The report is at the function's name and names the type the function envies.
+
+The detection strategy is Lanza and Marinescu's, from Object-Oriented Metrics in Practice (2006), counted over the analyzed module's types. With these numbers for a function `f`:
+
+- `ATFD(f)`: the fields `f` reads of types other than its receiver's
+- `FDP(f)`: the number of those types
+- `LAA(f)`: the receiver's fields among all the fields `f` reads; 0 for a function without a receiver
+- `T`: the type, other than the receiver's, whose fields `f` reads most
+- `D(f)` and `D_T(f)`: the members `f` touches and those that belong to `T`, as in narrowparam
+
+`f` is reported when
+
+```text
+ATFD(f) ≥ min-foreign-fields   and   FDP(f) ≤ max-providers   and   LAA(f) < max-own-share   and   |D_T(f)| / |D(f)| ≥ min-target-share
+```
+
+The defaults are 5, 3, 1/3 and 0.5. The first three are Lanza and Marinescu's. The last keeps out a function that wires many things together and happens to read one struct's fields on the way, such as a constructor of a service reading its configuration.
+
+```go
+// reported: Unplaced reads 5 fields of Action and 1 of List; move it, or the part that reads them, to a method of Action
+func (l List) Unplaced() []Moved {
+	var out []Moved
+	for _, a := range l.Actions {
+		if a.Kind == ActionPick {
+			out = append(out, Moved{SKUID: a.SKUID, SKUCode: a.SKUCode, LotID: a.LotID, Quantity: a.Quantity})
+		}
+	}
+	return out
+}
+
+// instead: the part that reads Action is Action's
+func (a Action) moved() Moved {
+	return Moved{SKUID: a.SKUID, SKUCode: a.SKUCode, LotID: a.LotID, Quantity: a.Quantity}
+}
+
+func (l List) Unplaced() []Moved {
+	var out []Moved
+	for _, a := range l.Actions {
+		if a.Kind == ActionPick {
+			out = append(out, a.moved())
+		}
+	}
+	return out
+}
+```
+
+The fix is Move Method when the whole function is about `T`, and Extract Method when only a part is, as above. A field is counted once however often it is read, and belongs to the type that declares it, so a field promoted from an embedded struct is that struct's. Fields set in a composite literal are written, not read, and do not count; nor do fields assigned to (`x.f = v`, `x.f[i] = v`), incremented (`x.n++`, `x.n += 1`) or appended to themselves (`x.items = append(x.items, v)`). Reads inside a function literal count for the enclosing function, as the predicate of `slices.ContainsFunc` is part of what it does, except in a literal of the comparator shape below. Not reported:
+
+- a type declared in another package, unless `other-packages` is set: Go declares methods only in the type's package, and a function in another package that reads a type's fields is usually a layer converting it, such as a store writing an entity to a row
+- a function whose reads of `T`'s fields go mostly, half or more, into composite literals of another package's types: it converts `T` at a boundary, such as into a protobuf message, and `T` should not know that type
+- a function whose reads of `T`'s fields mostly, half or more, hand the field as it is to a function or method of the module, as in `check.Field("sku_id", in.SKUID)`: it wires `T`'s parts into other calls, as a struct of dependencies or of request parameters is used. A field handed to the standard library, as in `strings.TrimSpace(r.Kind)`, is computed with and still counts
+- a type declared in a generated file, where no method can be added
+- a constructor, named `New`, `NewX` or `newX`: taking its parameters as a struct is Introduce Parameter Object, not envy
+- a comparator, a function of two `T` that returns an `int` or a `bool`, as `slices.SortFunc` and `slices.EqualFunc` take: it belongs beside the sort
+- a function with type parameters of its own: Go methods take none, so it cannot move to `T`
+- a function whose signature is fixed from outside, found as in unitresult: a method that implements an interface, or a function the package uses as a value
+- a function literal
+
+A function that converts `T` into another type of the same package, with half or more of its reads of `T`'s fields going into that type's composite literals, is reported only when the package builds that type from `T`'s fields in two places or more, as in the example: extracting the conversion removes the duplication. Each composite literal that reads two fields of `T` or more counts, in the same function or in others. A conversion written once is skipped, since it is usually best kept where it is. A type declared inside a function, such as a map key, is not counted as a conversion. With `conversions: true`, a conversion written once is reported too.
