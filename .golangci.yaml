@@ -58,14 +58,22 @@ linters:
           allow:
             - $gostd
             - golang.org/x/tools
+        fixedsig:
+          list-mode: strict
+          files:
+            - "**/internal/fixedsig/*.go"
+          allow:
+            - $gostd
+            - golang.org/x/tools
         analyzers:
           list-mode: strict
           files:
-            - "**/internal/{wholeguard,namedshadow,unitresult}/*.go"
+            - "**/internal/{wholeguard,namedshadow,unitresult,narrowparam}/*.go"
           allow:
             - $gostd
             - golang.org/x/tools
             - github.com/sasaron/funcshape/internal/filter$
+            - github.com/sasaron/funcshape/internal/fixedsig$
         internal-plugin:
           list-mode: strict
           files:
@@ -77,16 +85,18 @@ linters:
             - github.com/sasaron/funcshape/internal/wholeguard$
             - github.com/sasaron/funcshape/internal/namedshadow$
             - github.com/sasaron/funcshape/internal/unitresult$
+            - github.com/sasaron/funcshape/internal/narrowparam$
         pkg-analyzers:
           list-mode: strict
           files:
-            - "**/pkg/{wholeguard,namedshadow,unitresult}/*.go"
+            - "**/pkg/{wholeguard,namedshadow,unitresult,narrowparam}/*.go"
             - "!$test"
           allow:
             - golang.org/x/tools/go/analysis$
             - github.com/sasaron/funcshape/internal/wholeguard$
             - github.com/sasaron/funcshape/internal/namedshadow$
             - github.com/sasaron/funcshape/internal/unitresult$
+            - github.com/sasaron/funcshape/internal/narrowparam$
         pkg-tests:
           list-mode: lax
           files:

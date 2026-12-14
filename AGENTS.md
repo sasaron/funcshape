@@ -1,13 +1,14 @@
 # funcshape
 
-Go analyzers for function shapes that existing linters do not report: `wholeguard`, `namedshadow` and `unitresult`. They run from the `funcshape` command and from golangci-lint as module plugins.
+Go analyzers for function shapes that existing linters do not report: `wholeguard`, `namedshadow`, `unitresult` and `narrowparam`. They run from the `funcshape` command and from golangci-lint as module plugins.
 
 ## Rules
 
 - Code lives under `internal/`; `pkg/` is what callers import. The module root has no package.
 - One analyzer checks one rule. A rule that depends on one code base's names or types does not belong here.
 - `internal/filter` imports only the standard library and `golang.org/x/tools`.
-- `internal/<analyzer>` (`wholeguard`, `namedshadow`, `unitresult`) imports only `internal/filter`, the standard library and `golang.org/x/tools`. Never another analyzer.
+- `internal/fixedsig` imports only the standard library and `golang.org/x/tools`.
+- `internal/<analyzer>` (`wholeguard`, `namedshadow`, `unitresult`, `narrowparam`) imports only `internal/filter`, `internal/fixedsig`, the standard library and `golang.org/x/tools`. Never another analyzer.
 - `internal/plugin` imports only `internal/<analyzer>`, the standard library, `golang.org/x/tools` and `github.com/golangci/plugin-module-register`. Nothing else imports `plugin-module-register`.
 - `pkg/<analyzer>` imports only `internal/<analyzer>` of the same name and `golang.org/x/tools/go/analysis`. `pkg/plugin` imports only `internal/plugin`.
 - `cmd/funcshape` imports only `pkg/` packages and `golang.org/x/tools`.
