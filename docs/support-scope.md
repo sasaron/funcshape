@@ -49,9 +49,9 @@ Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/
 
 | | wholeguard | namedshadow | unitresult | narrowparam | featureenvy |
 | --- | --- | --- | --- | --- | --- |
-| standard library | 13 | 198 | 0 | 0 | 127 |
-| `k8s.io/client-go` | 7 | 6 | 0 | 1 | 14 |
+| standard library | 13 | 198 | 0 | 0 | 109 |
+| `k8s.io/client-go` | 7 | 6 | 0 | 1 | 13 |
 
 Read on the standard library: of wholeguard's 13 reports, 11 wrap the function's work in `x != nil`, `len(x) > 0` or `s != ""`, and 2 are lazy initializations (`if f.cache == nil { ...build...; f.cache = v }; return f.cache`), which the fix turns into an early return of the cached value. 7 of the 13 come with a fix; for the other 6 the fix is withheld by the cases in [analyzers.md](analyzers.md). namedshadow's reports, in a sample of every 20th, are all `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly; they behave correctly today and change behavior only once a deferred function reads `err`. No code in either returns `(struct{}, error)`. narrowparam reports nothing in the standard library, which mostly passes structs by pointer. The standard library has no module path, so only structs of the analyzed package are checked there; its one value parameter of such a struct read for one field (`checkPriority` in the HTTP/2 server) is in a function that touches few other members, so its share of the struct is above 0.25.
 
-featureenvy's 127 reports in the standard library are 35 under `runtime`, which works on the fields of `mspan`, `mheap`, `sudog` and the like from functions that are not their methods, and the rest spread over `crypto`, `net`, `go` and others; in `k8s.io/client-go`, 9 of the 14 read a configuration struct (`Config`, `TLSConfig`, `TLSClientConfig`) to build something from it. They were counted, not each read.
+featureenvy's 109 reports in the standard library are 31 under `runtime`, which works on the fields of `mspan`, `mheap`, `sudog` and the like from functions that are not their methods, and the rest spread over `crypto`, `net`, `go` and others; in `k8s.io/client-go`, 8 of the 13 read a configuration struct (`Config`, `TLSConfig`, `TLSClientConfig`) to build something from it. They were counted, not each read.

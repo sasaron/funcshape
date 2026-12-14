@@ -26,6 +26,10 @@ func TestAnalyzer_WritesComparatorsAndTypeParameters_NotCounted(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "writes")
 }
 
+func TestAnalyzer_FieldsPassedAsArguments_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "passes")
+}
+
 func TestAnalyzer_FieldsIntoAnotherPackagesLiteral_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "converts")
 }

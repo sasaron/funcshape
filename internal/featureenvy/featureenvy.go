@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 
 	"github.com/sasaron/funcshape/internal/filter"
 	"github.com/sasaron/funcshape/internal/fixedsig"
@@ -168,7 +169,7 @@ func (c *checker) excluded(fn *types.Func, u usage, target *types.TypeName) bool
 	if target.Pkg() != c.pass.Pkg && !c.s.OtherPackages {
 		return true
 	}
-	if c.generated[c.pass.Fset.File(target.Pos())] || comparator(fn, target) || u.converts(target) {
+	if c.generated[c.pass.Fset.File(target.Pos())] || comparator(fn, target) || u.converts(target) || u.passes(target) {
 		return true
 	}
 	// Collected on first use: most functions are not reported.
@@ -193,13 +194,18 @@ type usage struct {
 	reads map[*types.TypeName][]token.Pos
 	// literals are the composite literals of types declared in another package.
 	literals []*ast.CompositeLit
+	// passed holds where a field is read only to be handed to a function as an argument.
+	passed map[token.Pos]bool
 }
 
 // collect returns the fields and methods of the module's types, by the type that declares them, and the
 // module's functions, that the body uses. The standard library and other modules are left out: what they
 // touch says little about which of the module's types the function belongs to.
 func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
-	u := usage{fields: map[*types.TypeName]map[types.Object]bool{}, touched: map[member]bool{}, reads: map[*types.TypeName][]token.Pos{}}
+	u := usage{
+		fields: map[*types.TypeName]map[types.Object]bool{}, touched: map[member]bool{}, reads: map[*types.TypeName][]token.Pos{},
+		passed: map[token.Pos]bool{},
+	}
 	written := writes(pass, body)
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -213,6 +219,8 @@ func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 			if !written[n] {
 				u.selector(pass, n)
 			}
+		case *ast.CallExpr:
+			u.call(pass, n)
 		case *ast.CompositeLit:
 			if t := namedOf(pass.TypesInfo.TypeOf(n)); t != nil && t.Pkg() != nil && t.Pkg() != pass.Pkg {
 				u.literals = append(u.literals, n)
@@ -225,6 +233,38 @@ func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 		return true
 	})
 	return u
+}
+
+// call records the arguments of a call to the module's own function or method that are a field as it is, as
+// in check.Field("sku_id", in.SKUID) or deps.Store.Save(ctx, deps.Clock.Now()). A call to the standard library,
+// such as strings.TrimSpace(r.Kind), computes with the value, as built-in functions and conversions do, so its
+// arguments are left out.
+func (u usage) call(pass *analysis.Pass, n *ast.CallExpr) {
+	callee := typeutil.Callee(pass.TypesInfo, n)
+	if callee == nil || !sameModule(pass, callee.Pkg()) {
+		return
+	}
+	for _, arg := range n.Args {
+		for {
+			switch x := arg.(type) {
+			case *ast.ParenExpr:
+				arg = x.X
+				continue
+			case *ast.UnaryExpr:
+				if x.Op == token.AND {
+					arg = x.X
+					continue
+				}
+			case *ast.StarExpr:
+				arg = x.X
+				continue
+			}
+			break
+		}
+		if sel, ok := arg.(*ast.SelectorExpr); ok {
+			u.passed[sel.Pos()] = true
+		}
+	}
 }
 
 // selector records a field read or a method used through n, when its type is the module's.
@@ -338,6 +378,19 @@ func (u usage) share(t *types.TypeName) float64 {
 		}
 	}
 	return float64(n) / float64(len(u.touched))
+}
+
+// passes reports whether most reads of t's fields, half or more, hand the field to a function as it is: the
+// function wires t's parts into other calls, as a struct of dependencies or of request parameters is used, and
+// does not compute with t.
+func (u usage) passes(t *types.TypeName) bool {
+	in := 0
+	for _, pos := range u.reads[t] {
+		if u.passed[pos] {
+			in++
+		}
+	}
+	return 2*in >= len(u.reads[t])
 }
 
 // converts reports whether most reads of t's fields go into literals of another package's types: the function

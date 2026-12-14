@@ -212,6 +212,7 @@ The fix is Move Method when the whole function is about `T`, and Extract Method 
 
 - a type declared in another package, unless `other-packages` is set: Go declares methods only in the type's package, and a function in another package that reads a type's fields is usually a layer converting it, such as a store writing an entity to a row
 - a function whose reads of `T`'s fields go mostly, half or more, into composite literals of another package's types: it converts `T` at a boundary, such as into a protobuf message, and `T` should not know that type
+- a function whose reads of `T`'s fields mostly, half or more, hand the field as it is to a function or method of the module, as in `check.Field("sku_id", in.SKUID)`: it wires `T`'s parts into other calls, as a struct of dependencies or of request parameters is used. A field handed to the standard library, as in `strings.TrimSpace(r.Kind)`, is computed with and still counts
 - a type declared in a generated file, where no method can be added
 - a constructor, named `New`, `NewX` or `newX`: taking its parameters as a struct is Introduce Parameter Object, not envy
 - a comparator, a function of two `T` that returns an `int` or a `bool`, as `slices.SortFunc` and `slices.EqualFunc` take: it belongs beside the sort

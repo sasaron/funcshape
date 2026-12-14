@@ -65,10 +65,10 @@ func lock()         {}
 // Five fields of Action among eleven members touched: Action holds less than half.
 func wire(a Action) {
 	lock()
-	audit(a.Kind)
-	store(a.SKUID)
-	notify(a.SKUCode)
-	trace(a.LotID + a.Location)
+	audit(a.Kind + a.SKUID)
+	store(a.SKUCode + "/")
+	notify(a.LotID + "/")
+	trace(a.Location + "/")
 	flush()
 }
 
