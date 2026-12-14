@@ -11,3 +11,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # The codeql-action steps (init, analyze, upload-sarif) must move together, so all actions update in one PR.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
