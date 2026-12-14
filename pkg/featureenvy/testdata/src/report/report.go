@@ -31,6 +31,13 @@ func (l List) Unplaced() []Moved { // want `^Unplaced reads 5 fields of Action a
 	return out
 }
 
+// last builds a Moved from an Action too: reading 3 fields it is not reported, but it makes the conversion in
+// Unplaced one written twice.
+func last(l List) Moved {
+	a := l.Actions[len(l.Actions)-1]
+	return Moved{SKUID: a.SKUID, LotID: a.LotID, Quantity: a.Quantity}
+}
+
 func describe(a Action) string { // want `^describe reads 5 fields of Action; move it, or the part that reads them, to a method of Action$`
 	return a.Kind + a.SKUID + a.SKUCode + a.LotID + a.Location
 }

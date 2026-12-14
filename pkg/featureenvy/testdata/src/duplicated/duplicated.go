@@ -29,7 +29,7 @@ type Row struct {
 	Note     string
 }
 
-// add builds an Item from the line, as split does again: reported with conversions off.
+// add builds an Item from the line, as split does again: reported.
 func add(items []Item, l Line) []Item { // want `add reads 5 fields of Line`
 	return append(items, Item{SKU: l.SKU, Quantity: l.Quantity, Price: l.Price, Gift: l.Gift, Note: l.Note, ID: len(items)})
 }
@@ -43,13 +43,13 @@ func split(l Line, n int) []Item { // want `split reads 5 fields of Line`
 	return out
 }
 
-// export is the only conversion of a Line into a Row: skipped with conversions off.
-func export(l Line) Row { // want `export reads 5 fields of Line`
+// export is the only conversion of a Line into a Row: skipped unless conversions is on.
+func export(l Line) Row {
 	return Row{SKU: l.SKU, Quantity: l.Quantity, Price: l.Price, Gift: l.Gift, Note: l.Note}
 }
 
 // keys builds a key of its own type twice: a type declared in a function is not a conversion of the package.
-func keys(lines []Line) map[string]bool { // want `keys reads 5 fields of Line`
+func keys(lines []Line) map[string]bool {
 	type key struct {
 		sku, note string
 		price     int

@@ -35,9 +35,10 @@ type Settings struct {
 	// so that a function spread over many types, such as one that wires them together, is not reported.
 	MinTargetShare float64 `json:"min-target-share"`
 	// Conversions reports a function that converts T into another type of its package, building that
-	// type's composite literal from T's fields. Off, such a function is reported only when the package builds
-	// that type from T's fields in two places or more: a conversion written once is usually best kept where it
-	// is, while one written again is the duplication a method of T removes.
+	// type's composite literal from T's fields, even when the package does so only once. Off, the default, such a
+	// function is reported only when the package builds that type from T's fields in two places or more: a
+	// conversion written once is usually best kept where it is, while one written again is the duplication a
+	// method of T removes.
 	Conversions bool `json:"conversions"`
 	// OtherPackages also reports types declared in other packages of the module.
 	OtherPackages bool `json:"other-packages"`
@@ -49,7 +50,7 @@ type Settings struct {
 
 // DefaultSettings returns the settings the command line starts from.
 func DefaultSettings() Settings {
-	return Settings{MinForeignFields: 5, MaxProviders: 3, MaxOwnShare: 1.0 / 3, MinTargetShare: 0.5, Conversions: true, Nolint: true}
+	return Settings{MinForeignFields: 5, MaxProviders: 3, MaxOwnShare: 1.0 / 3, MinTargetShare: 0.5, Nolint: true}
 }
 
 // Analyzer uses DefaultSettings, changed through its flags.
@@ -62,7 +63,7 @@ func newWithFlags() *analysis.Analyzer {
 	a.Flags.IntVar(&s.MaxProviders, "max-providers", s.MaxProviders, "most types whose fields a reported function reads, its receiver aside")
 	a.Flags.Float64Var(&s.MaxOwnShare, "max-own-share", s.MaxOwnShare, "share of the fields read belonging to the receiver from which on a function is not reported")
 	a.Flags.Float64Var(&s.MinTargetShare, "min-target-share", s.MinTargetShare, "share of the touched members that must belong to the envied type")
-	a.Flags.BoolVar(&s.Conversions, "conversions", s.Conversions, "report functions converting the envied type into another type of its package")
+	a.Flags.BoolVar(&s.Conversions, "conversions", s.Conversions, "report functions converting the envied type into another type of its package even when the package does so once")
 	a.Flags.BoolVar(&s.OtherPackages, "other-packages", s.OtherPackages, "also report types declared in other packages of the module")
 	a.Flags.BoolVar(&s.Tests, "tests", s.Tests, "include _test.go files")
 	a.Flags.BoolVar(&s.Nolint, "nolint", s.Nolint, "honor //nolint:featureenvy comments")
