@@ -1,4 +1,4 @@
-// Package plugin registers wholeguard, namedshadow and unitresult as golangci-lint module
+// Package plugin registers wholeguard, namedshadow, unitresult and narrowparam as golangci-lint module
 // plugins, one linter each. Import it from .custom-gcl.yml.
 package plugin
 
