@@ -6,6 +6,7 @@ linters:
     - namedshadow
     - unitresult
     - narrowparam
+    - featureenvy
   settings:
     custom:
       wholeguard:
@@ -20,3 +21,6 @@ linters:
       narrowparam:
         type: module
         description: reports struct parameters of which an unexported function reads only one field
+      featureenvy:
+        type: module
+        description: reports functions that read the fields of one other type more than their own

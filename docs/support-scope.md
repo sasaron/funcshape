@@ -16,6 +16,7 @@ The current analyzers have the limits below:
 - namedshadow reports a shadow that is returned explicitly even when nothing in the function reads the named result, such as a deferred function. Such code behaves correctly until one is added. A shadow that reaches the results only through another variable or a field is not reported without `unused`.
 - wholeguard's fix is tested on sources with LF line endings only.
 - narrowparam tells a helper that answers a question about the struct it takes from a struct passed down for one field only by the share of the function's members that belong to the struct. A helper that also touches many other members is reported, and a function to narrow that touches few is not. A function used as a value only in the package's `_test.go` files is reported, as unitresult's is. A nested module whose path extends the analyzed module's counts as the same module.
+- featureenvy reports a function that converts a type into another type of its own package, even when the conversion is written once and is better kept with `//nolint:featureenvy`. It does not count accessor methods as field reads.
 - The plugin is built and tested with golangci-lint v2.15.0 and v2.16.0, and the analyzers with Go 1.26 and `golang.org/x/tools` v0.52.0.
 
 ## Division of labor with existing linters
@@ -30,7 +31,7 @@ The current analyzers have the limits below:
 | struct fields no code uses, writes no one reads | staticcheck `unused` (U1000), govet [`unusedwrite`](https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/unusedwrite) |
 | long or complex functions | [funlen](https://github.com/ultraware/funlen), [gocognit](https://github.com/uudashr/gocognit), [cyclop](https://github.com/bkielbasa/cyclop) |
 
-wholeguard covers the `if` without `else` that encloses the whole body and is followed by a `return`: `early-return` reports an `if` without `else` only when it is the last statement of its block (revive v1.17.1). namedshadow narrows govet's `shadow` to named results, where a shadow decides whether a deferred function reading the result sees the error. narrowparam looks at what unparam does not: a parameter that is used, but for one field of a struct.
+wholeguard covers the `if` without `else` that encloses the whole body and is followed by a `return`: `early-return` reports an `if` without `else` only when it is the last statement of its block (revive v1.17.1). namedshadow narrows govet's `shadow` to named results, where a shadow decides whether a deferred function reading the result sees the error. narrowparam looks at what unparam does not: a parameter that is used, but for one field of a struct. featureenvy counts the fields a function reads by the type that declares them, which none of the linters above does.
 
 ## Out of scope
 
@@ -46,9 +47,11 @@ A rule that depends on one code base's naming, such as "a function named `lock*`
 
 Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/measure.sh) on Go 1.27.3 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages):
 
-| | wholeguard | namedshadow | unitresult | narrowparam |
-| --- | --- | --- | --- | --- |
-| standard library | 13 | 198 | 0 | 0 |
-| `k8s.io/client-go` | 7 | 6 | 0 | 1 |
+| | wholeguard | namedshadow | unitresult | narrowparam | featureenvy |
+| --- | --- | --- | --- | --- | --- |
+| standard library | 13 | 198 | 0 | 0 | 177 |
+| `k8s.io/client-go` | 7 | 6 | 0 | 1 | 15 |
 
 Read on the standard library: of wholeguard's 13 reports, 11 wrap the function's work in `x != nil`, `len(x) > 0` or `s != ""`, and 2 are lazy initializations (`if f.cache == nil { ...build...; f.cache = v }; return f.cache`), which the fix turns into an early return of the cached value. 7 of the 13 come with a fix; for the other 6 the fix is withheld by the cases in [analyzers.md](analyzers.md). namedshadow's reports, in a sample of every 20th, are all `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly; they behave correctly today and change behavior only once a deferred function reads `err`. No code in either returns `(struct{}, error)`. narrowparam reports nothing in the standard library, which mostly passes structs by pointer. The standard library has no module path, so only structs of the analyzed package are checked there; its one value parameter of such a struct read for one field (`checkPriority` in the HTTP/2 server) is in a function that touches few other members, so its share of the struct is above 0.25.
+
+featureenvy's 177 reports in the standard library are 43 under `runtime`, which works on the fields of `mspan`, `mheap`, `sudog` and the like from functions that are not their methods, and the rest spread over `crypto`, `net`, `go` and others; in `k8s.io/client-go`, 9 of the 15 read a configuration struct (`Config`, `TLSConfig`, `TLSClientConfig`) to build something from it. They were counted, not each read.

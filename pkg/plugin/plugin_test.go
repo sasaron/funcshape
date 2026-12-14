@@ -9,7 +9,7 @@ import (
 )
 
 func TestPlugin_EachAnalyzer_RegisteredUnderItsName(t *testing.T) {
-	for _, name := range []string{"wholeguard", "namedshadow", "unitresult", "narrowparam"} {
+	for _, name := range []string{"wholeguard", "namedshadow", "unitresult", "narrowparam", "featureenvy"} {
 		newPlugin, err := register.GetPlugin(name)
 		if err != nil {
 			t.Fatal(err)

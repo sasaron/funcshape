@@ -9,6 +9,7 @@ import (
 	"github.com/golangci/plugin-module-register/register"
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/sasaron/funcshape/internal/featureenvy"
 	"github.com/sasaron/funcshape/internal/namedshadow"
 	"github.com/sasaron/funcshape/internal/narrowparam"
 	"github.com/sasaron/funcshape/internal/unitresult"
@@ -27,6 +28,10 @@ func init() {
 	register.Plugin("narrowparam", newPlugin(narrowparam.DefaultSettings, func(s narrowparam.Settings) *analysis.Analyzer {
 		s.Nolint = false
 		return narrowparam.New(s)
+	}))
+	register.Plugin("featureenvy", newPlugin(featureenvy.DefaultSettings, func(s featureenvy.Settings) *analysis.Analyzer {
+		s.Nolint = false
+		return featureenvy.New(s)
 	}))
 	register.Plugin("unitresult", newPlugin(unitresult.DefaultSettings, func(s unitresult.Settings) *analysis.Analyzer {
 		s.Nolint = false

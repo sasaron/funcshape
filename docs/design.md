@@ -2,18 +2,19 @@
 
 ## Background
 
-Four function shapes recur in Go code reviews and no common linter reports them.
+Five function shapes recur in Go code reviews and no common linter reports them.
 
 - A function whose whole body sits inside `if len(x) > 0 { ... }`, followed by `return`. revive's `early-return` reports `if`/`else` chains, and with `allowJump` an `if` that ends its block, but not an `if` followed by a `return` (revive v1.17.1, `internal/ifelse`).
 - `x, err := f()` in an inner scope of a function whose result is named `err`. govet's `shadow` reports it among every other shadowed variable, and is noisy enough that it is rarely enabled.
 - A named function returning `(struct{}, error)`, left over from moving the body of a callback for a generic helper (`InTx[T]`) into its own function.
 - A function that takes a whole struct, such as a use case's input or an entity, and reads one field of it, which Eder et al. call stamp coupling (the callee does not need all the data it is passed; Myers's stamp coupling is only the sharing of a data structure). unparam reports parameters that are unused or always get the same value, and staticcheck's `unused` reports fields no code uses; none counts the fields one function reads. `interfacer`, which narrowed parameters to interfaces, was deprecated because it suggested bad interfaces, and is not in golangci-lint v2.
+- A function that reads the fields of one other type more than its own, Feature Envy, often the same conversion written in several functions. reek (Ruby) and PMD's design rules (Java) report it; golangci-lint v2.16.0 has no linter that counts the fields a function reads by the type that declares them.
 
 ## Goals and scope
 
 Goals:
 
-- One analyzer per rule: `wholeguard`, `namedshadow`, `unitresult`, `narrowparam`.
+- One analyzer per rule: `wholeguard`, `namedshadow`, `unitresult`, `narrowparam`, `featureenvy`.
 - Run them from a multichecker command and from golangci-lint as module plugins, with the same settings and the same `//nolint` rules.
 - Report at the place to change: the `if`, the `:=` identifier, the function name, the parameter.
 - A suggested fix for `wholeguard`, formatted as gofmt would.
@@ -39,6 +40,7 @@ internal/wholeguard    the analyzers: Settings, DefaultSettings, New, Analyzer w
 internal/namedshadow
 internal/unitresult
 internal/narrowparam
+internal/featureenvy
 internal/fixedsig       functions whose signature is fixed by an interface or by being passed as a value
 internal/plugin        one golangci-lint module plugin per analyzer
 pkg/<analyzer>         aliases and one-statement functions over internal/<analyzer>
@@ -96,7 +98,7 @@ For each `FuncDecl` it checks that the signature's results are an unnamed empty 
 - functions referenced other than as a call's callee, found from `TypesInfo.Uses`;
 - entries of `exclude`, matched as `F`, `T.M`, `path.F` or `path.T.M`.
 
-Interfaces and function values are collected only when a package has a candidate. This search is `internal/fixedsig`, which narrowparam shares.
+Interfaces and function values are collected only when a package has a candidate. This search is `internal/fixedsig`, which narrowparam and featureenvy share.
 
 ### narrowparam
 
@@ -114,6 +116,12 @@ Other measures were considered and not used:
 - Jaccard, Dice, Ochiai and Kulczynski between `D(f)` and `T`'s members: on binary sets Dice and Tanimoto rank as Jaccard does and cosine equals Ochiai, and with `|R(f,p)| = 1` they all reduce to a function of `|D(f)|` and `|F(T)|`. Studies that compare such coefficients for placing classes in packages (Terra et al. 2013) and for recommending Extract Method (Silva et al. 2014) found that the choice matters; this rule does not need one.
 - The share of calls that build `T` only to pass it: none of the 22 had such a call, so it is reported as context, not used as a condition.
 
+### featureenvy
+
+For each `FuncDecl` with a body, it collects the fields the body reads (`TypesInfo.Selections` of kind `FieldVal`), by the type that declares them as narrowparam finds it, and `D(f)` as narrowparam does, both limited to the module. The receiver's type is the function's own. ATFD is the number of distinct fields read of the other types, FDP the number of those types, LAA the share of the receiver's fields among all the fields read, and `T` the other type with the most fields read (ties to the first name). The function is reported when ATFD reaches `min-foreign-fields`, FDP is at most `max-providers`, LAA is below `max-own-share`, and `T` declares at least `min-target-share` of `D(f)`. The first three are Lanza and Marinescu's detection strategy with their thresholds (FEW and ONE THIRD); PMD's `LawOfDemeter` and reek's `FeatureEnvy` count references instead, which a loop over a slice inflates.
+
+The rest are exclusions found by reading the reports on one application (the same as narrowparam's). With the strategy, `T` in the function's package (Go declares methods only there), the share of `D(f)` and the comparator shape, it reported 155 functions; of those, 39 were gateway methods copying an input struct into a protobuf request and 8 were stores copying an entity into a row, all converting at a boundary. Counting the reads of `T`'s fields that sit inside composite literals of another package's types, and skipping the function when that is half or more, removed those and left 92. Constructors (`New`, `NewX`, `newX`, which take their parameters as a struct by Introduce Parameter Object) and functions whose signature `internal/fixedsig` finds fixed left 72. Comparators of two `T` are skipped by their shape. Of the 72, the functions read include methods iterating a slice of an element type and rebuilding the same value from its fields in several methods, which extracting a method onto the element type removes; on one such type, three of its five reports went away after four methods were extracted, and the package's tests passed unchanged.
+
 ## Alternatives considered
 
 - narrowparam with only the share of the struct used. Rejected: it reported helpers about the struct as often as functions to narrow (8 and 14 of 22).
@@ -125,6 +133,8 @@ Other measures were considered and not used:
 - Reporting `unitresult` functions passed as values. Rejected: the receiving parameter fixes the signature, and wrapping it in a literal only moves the `struct{}`.
 - narrowparam suggesting an interface for the parameter, as `interfacer` did. Rejected: a struct read for one field is narrowed to the field, not to an interface.
 - narrowparam checking structs of any module. Rejected: reading one field of a library's struct, such as `url.URL`, is normal, and the caller cannot change that type.
+- featureenvy excluding functions by the layer their package is in, such as `store` or `handler`. Rejected: it depends on one code base's names; the package of `T` and the literals of another package's types find the same functions.
+- featureenvy reporting types of other packages of the module by default. Rejected: the fix needs a method in that package, and most such functions convert between layers on purpose.
 - A `lockonly` analyzer that guesses lock functions by name. Not included: it depends on one code base's naming of transactions and lock methods, which a general analyzer can only guess.
 
 ## Risks and open questions
@@ -135,6 +145,8 @@ Other measures were considered and not used:
 - narrowparam's `max-affinity` 0.25 is fitted to 22 functions of one application. Other code may need another value.
 - narrowparam decides that a package belongs to the module by its path prefix, so a nested module whose path extends this one's counts as the same module.
 - narrowparam reports functions used as values only in `_test.go` files. Whether a name pattern such as `...Of` should exclude them is open.
+- featureenvy's exclusions are fitted to one application's reports. A function converting `T` into another type of the same package is still reported; whether that is worth a report when the conversion is written once is open.
+- featureenvy does not count accessor methods as field reads, as Lanza and Marinescu's ATFD does. Go code reads fields directly; getters generated for protobuf messages are in other packages and out of scope by default.
 - golangci-lint's module plugin API (`plugin-module-register` v0.1.x) is pre-1.0.
 
 ## Verification
