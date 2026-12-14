@@ -35,8 +35,9 @@ type Settings struct {
 	// so that a function spread over many types, such as one that wires them together, is not reported.
 	MinTargetShare float64 `json:"min-target-share"`
 	// Conversions reports a function that converts T into another type of its package, building that
-	// type's composite literal from T's fields. Off, such a function is skipped: a conversion written once is
-	// usually best kept where it is, but one written in several functions is skipped too.
+	// type's composite literal from T's fields. Off, such a function is reported only when the package builds
+	// that type from T's fields in two places or more: a conversion written once is usually best kept where it
+	// is, while one written again is the duplication a method of T removes.
 	Conversions bool `json:"conversions"`
 	// OtherPackages also reports types declared in other packages of the module.
 	OtherPackages bool `json:"other-packages"`
@@ -128,6 +129,64 @@ type checker struct {
 	s         *Settings
 	generated map[*token.File]bool
 	fixed     *fixedsig.Set
+	sites     map[conversion]int
+}
+
+// conversion is building a type of the package from the fields of another of the module's types.
+type conversion struct{ from, to *types.TypeName }
+
+// conversions counts, by conversion, the composite literals of the package's types that read two fields or more
+// of another of the module's types, over the package's files. Collected on first use.
+func (c *checker) conversions() map[conversion]int {
+	if c.sites != nil {
+		return c.sites
+	}
+	c.sites = map[conversion]int{}
+	for _, f := range c.pass.Files {
+		file := c.pass.Fset.File(f.Pos())
+		if c.generated[file] || (!c.s.Tests && strings.HasSuffix(file.Name(), "_test.go")) {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.CompositeLit); ok {
+				c.count(lit)
+			}
+			return true
+		})
+	}
+	return c.sites
+}
+
+// count adds the conversions lit makes into its type.
+func (c *checker) count(lit *ast.CompositeLit) {
+	// A type declared in a function, such as a map key, is that function's own and is not counted.
+	to := namedOf(c.pass.TypesInfo.TypeOf(lit))
+	if to == nil || to.Pkg() != c.pass.Pkg || to.Parent() != to.Pkg().Scope() {
+		return
+	}
+	read := map[*types.TypeName]map[types.Object]bool{}
+	ast.Inspect(lit, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		s := c.pass.TypesInfo.Selections[sel]
+		if s == nil || s.Kind() != types.FieldVal {
+			return true
+		}
+		if from := declaringType(s); from != nil && from != to && sameModule(c.pass, from.Pkg()) {
+			if read[from] == nil {
+				read[from] = map[types.Object]bool{}
+			}
+			read[from][s.Obj()] = true
+		}
+		return true
+	})
+	for from, fields := range read {
+		if len(fields) >= 2 {
+			c.sites[conversion{from: from, to: to}]++
+		}
+	}
 }
 
 func (c *checker) check(fd *ast.FuncDecl) (analysis.Diagnostic, bool) {
@@ -177,8 +236,10 @@ func (c *checker) excluded(fn *types.Func, u usage, target *types.TypeName) bool
 	if c.generated[c.pass.Fset.File(target.Pos())] || comparator(fn, target) || u.converts(target) || u.passes(target) {
 		return true
 	}
-	if !c.s.Conversions && u.convertsLocally(target) {
-		return true
+	if !c.s.Conversions {
+		if to := u.convertsLocally(target); to != nil && c.conversions()[conversion{from: target, to: to}] < 2 {
+			return true
+		}
 	}
 	// Collected on first use: most functions are not reported.
 	if c.fixed == nil {
@@ -427,19 +488,40 @@ func (u usage) converts(t *types.TypeName) bool {
 	return 2*in >= len(u.reads[t])
 }
 
-// convertsLocally reports whether most reads of t's fields, half or more, go into literals of another type of
-// t's package: the function converts t into that type, as an export builds its rows.
-func (u usage) convertsLocally(t *types.TypeName) bool {
+// convertsLocally returns the type of the package that most reads of t's fields, half or more, go into the
+// literals of: the function converts t into that type, as an export builds its rows. It returns nil otherwise,
+// and the type taking the most reads when there are several.
+func (u usage) convertsLocally(t *types.TypeName) *types.TypeName {
+	by := map[*types.TypeName]int{}
 	in := 0
 	for _, pos := range u.reads[t] {
-		for lit, lt := range u.local {
-			if lt != t && lit.Pos() <= pos && pos < lit.End() {
-				in++
-				break
-			}
+		if at := u.innermost(t, pos); at != nil {
+			by[u.local[at]]++
+			in++
 		}
 	}
-	return 2*in >= len(u.reads[t])
+	if len(u.reads[t]) == 0 || 2*in < len(u.reads[t]) {
+		return nil
+	}
+	var most *types.TypeName
+	for to, n := range by {
+		if most == nil || n > by[most] || (n == by[most] && to.Name() < most.Name()) {
+			most = to
+		}
+	}
+	return most
+}
+
+// innermost returns the innermost literal of a type of the package other than t that holds pos: the type the
+// read at pos converts into.
+func (u usage) innermost(t *types.TypeName, pos token.Pos) *ast.CompositeLit {
+	var at *ast.CompositeLit
+	for lit, lt := range u.local {
+		if lt != t && lit.Pos() <= pos && pos < lit.End() && (at == nil || lit.Pos() > at.Pos()) {
+			at = lit
+		}
+	}
+	return at
 }
 
 // constructor reports a function named New or NewT or newT, by the convention of Effective Go.

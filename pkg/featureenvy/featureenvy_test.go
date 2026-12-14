@@ -157,6 +157,22 @@ func messages(a *analysis.Analyzer, dir string, patterns ...string) []string {
 	return got
 }
 
+func TestAnalyzer_ConversionsInThePackage_Reported(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "duplicated")
+}
+
+func TestNew_ConversionsOff_ReportsOnlyConversionsWrittenAgain(t *testing.T) {
+	s := featureenvy.DefaultSettings()
+	s.Conversions = false
+	want := []string{
+		"add reads 5 fields of Line; move it, or the part that reads them, to a method of Line",
+		"split reads 5 fields of Line; move it, or the part that reads them, to a method of Line",
+	}
+	if got := messages(featureenvy.New(s), analysistest.TestData(), "duplicated"); !slices.Equal(got, want) {
+		t.Errorf("messages = %q, want %q", got, want)
+	}
+}
+
 func TestNew_ConversionsOff_SkipsConversionsInThePackage(t *testing.T) {
 	s := featureenvy.DefaultSettings()
 	s.Conversions = false
