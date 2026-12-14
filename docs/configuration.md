@@ -27,16 +27,6 @@ Every setting is a flag of the command, prefixed with the analyzer's name (`-who
 | `exclude` | none | functions not to report: `F`, `T.M`, `path/to/pkg.F` or `path/to/pkg.T.M` (comma-separated as a flag) |
 | `tests` | false | include `_test.go` files |
 
-### narrowparam
-
-| Setting | Default | |
-| --- | --- | --- |
-| `max-read` | 1 | most fields a reported parameter may have read; 1 or more |
-| `min-fields` | 4 | fewest fields a struct needs for its parameters to be checked; 1 or more |
-| `max-affinity` | 0.25 | share of the members a function touches, belonging to the struct, from which on the function is not reported; above 1 turns this off |
-| `exported` | false | also check exported functions and methods |
-| `tests` | false | include `_test.go` files |
-
 ### featureenvy
 
 | Setting | Default | |
@@ -81,7 +71,6 @@ linters:
     - wholeguard
     - namedshadow
     - unitresult
-    - narrowparam
     - featureenvy
   settings:
     custom:
@@ -101,11 +90,6 @@ linters:
         settings:
           exclude:
             - example.com/app/store.Store.Save
-      narrowparam:
-        type: module
-        description: reports struct parameters of which an unexported function reads only one field
-        settings:
-          max-read: 1
       featureenvy:
         type: module
         description: reports functions that read the fields of one other type more than their own

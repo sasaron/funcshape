@@ -20,7 +20,7 @@ git clone --quiet --depth 1 --branch "$tag" https://github.com/kubernetes/client
 
 # measure <name> <dir> <pattern>
 measure() {
-	for a in wholeguard namedshadow unitresult narrowparam featureenvy; do
+	for a in wholeguard namedshadow unitresult featureenvy; do
 		(cd "$2" && "$work/funcshape" "-$a" "$3" >"$out/$1-$a.txt" 2>&1) || true
 		n=$(grep -cE '\.go:[0-9]+:[0-9]+: ' "$out/$1-$a.txt" || true)
 		echo "$1 $a $n"

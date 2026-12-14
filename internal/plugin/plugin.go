@@ -11,7 +11,6 @@ import (
 
 	"github.com/sasaron/funcshape/internal/featureenvy"
 	"github.com/sasaron/funcshape/internal/namedshadow"
-	"github.com/sasaron/funcshape/internal/narrowparam"
 	"github.com/sasaron/funcshape/internal/unitresult"
 	"github.com/sasaron/funcshape/internal/wholeguard"
 )
@@ -24,10 +23,6 @@ func init() {
 	register.Plugin("namedshadow", newPlugin(namedshadow.DefaultSettings, func(s namedshadow.Settings) *analysis.Analyzer {
 		s.Nolint = false
 		return namedshadow.New(s)
-	}))
-	register.Plugin("narrowparam", newPlugin(narrowparam.DefaultSettings, func(s narrowparam.Settings) *analysis.Analyzer {
-		s.Nolint = false
-		return narrowparam.New(s)
 	}))
 	register.Plugin("featureenvy", newPlugin(featureenvy.DefaultSettings, func(s featureenvy.Settings) *analysis.Analyzer {
 		s.Nolint = false
