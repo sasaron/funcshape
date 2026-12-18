@@ -127,27 +127,27 @@ ATFD(f) ≥ min-foreign-fields   and   FDP(f) ≤ max-providers   and   LAA(f) <
 The defaults are 5, 3, 1/3 and 0.5. The first three are Lanza and Marinescu's. The last keeps out a function that wires many things together and happens to read one struct's fields on the way, such as a constructor of a service reading its configuration.
 
 ```go
-// reported: Unplaced reads 5 fields of Action and 1 of List; move it, or the part that reads them, to a method of Action
-func (l List) Unplaced() []Moved {
-	var out []Moved
-	for _, a := range l.Actions {
-		if a.Kind == ActionPick {
-			out = append(out, Moved{SKUID: a.SKUID, SKUCode: a.SKUCode, LotID: a.LotID, Quantity: a.Quantity})
+// reported: Skipped reads 5 fields of Track and 1 of Playlist; move it, or the part that reads them, to a method of Track
+func (p Playlist) Skipped() []Played {
+	var out []Played
+	for _, t := range p.Tracks {
+		if t.State == StateSkipped {
+			out = append(out, Played{ID: t.ID, Title: t.Title, Artist: t.Artist, Plays: t.Plays})
 		}
 	}
 	return out
 }
 
-// instead: the part that reads Action is Action's
-func (a Action) moved() Moved {
-	return Moved{SKUID: a.SKUID, SKUCode: a.SKUCode, LotID: a.LotID, Quantity: a.Quantity}
+// instead: the part that reads Track is Track's
+func (t Track) played() Played {
+	return Played{ID: t.ID, Title: t.Title, Artist: t.Artist, Plays: t.Plays}
 }
 
-func (l List) Unplaced() []Moved {
-	var out []Moved
-	for _, a := range l.Actions {
-		if a.Kind == ActionPick {
-			out = append(out, a.moved())
+func (p Playlist) Skipped() []Played {
+	var out []Played
+	for _, t := range p.Tracks {
+		if t.State == StateSkipped {
+			out = append(out, t.played())
 		}
 	}
 	return out
@@ -158,7 +158,7 @@ The fix is Move Method when the whole function is about `T`, and Extract Method 
 
 - a type declared in another package, unless `other-packages` is set: Go declares methods only in the type's package, and a function in another package that reads a type's fields is usually a layer converting it, such as a store writing an entity to a row
 - a function whose reads of `T`'s fields go mostly, half or more, into composite literals of another package's types: it converts `T` at a boundary, such as into a protobuf message, and `T` should not know that type
-- a function whose reads of `T`'s fields mostly, half or more, hand the field as it is to a function or method of the module, as in `check.Field("sku_id", in.SKUID)`: it wires `T`'s parts into other calls, as a struct of dependencies or of request parameters is used. A field handed to the standard library, as in `strings.TrimSpace(r.Kind)`, is computed with and still counts
+- a function whose reads of `T`'s fields mostly, half or more, hand the field as it is to a function or method of the module, as in `check.Field("user_id", in.UserID)`: it wires `T`'s parts into other calls, as a struct of dependencies or of request parameters is used. A field handed to the standard library, as in `strings.TrimSpace(r.Kind)`, is computed with and still counts
 - a type declared in a generated file, where no method can be added
 - a constructor, named `New`, `NewX` or `newX`: taking its parameters as a struct is Introduce Parameter Object, not envy
 - a comparator, a function of two `T` that returns an `int` or a `bool`, as `slices.SortFunc` and `slices.EqualFunc` take: it belongs beside the sort
