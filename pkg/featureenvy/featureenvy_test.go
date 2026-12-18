@@ -71,7 +71,7 @@ func TestNew_Tests_ReportsTestFiles(t *testing.T) {
 func TestNew_MinForeignFields_ReportsFewerFields(t *testing.T) {
 	s := featureenvy.DefaultSettings()
 	s.MinForeignFields = 4
-	want := []string{"fewFields reads 4 fields of Action; move it, or the part that reads them, to a method of Action"}
+	want := []string{"fewFields reads 4 fields of Track; move it, or the part that reads them, to a method of Track"}
 	if got := messages(featureenvy.New(s), analysistest.TestData(), "skip"); !slices.Equal(got, want) {
 		t.Errorf("messages = %q, want %q", got, want)
 	}
@@ -80,7 +80,7 @@ func TestNew_MinForeignFields_ReportsFewerFields(t *testing.T) {
 func TestNew_MaxOwnShare_ReportsFunctionsReadingTheReceiver(t *testing.T) {
 	s := featureenvy.DefaultSettings()
 	s.MaxOwnShare = 0.5
-	want := []string{"ownShare reads 5 fields of Action and 3 of List; move it, or the part that reads them, to a method of Action"}
+	want := []string{"ownShare reads 5 fields of Track and 3 of Playlist; move it, or the part that reads them, to a method of Track"}
 	if got := messages(featureenvy.New(s), analysistest.TestData(), "skip"); !slices.Equal(got, want) {
 		t.Errorf("messages = %q, want %q", got, want)
 	}
@@ -89,7 +89,7 @@ func TestNew_MaxOwnShare_ReportsFunctionsReadingTheReceiver(t *testing.T) {
 func TestNew_MinTargetShare_ReportsFunctionsTouchingOthers(t *testing.T) {
 	s := featureenvy.DefaultSettings()
 	s.MinTargetShare = 0.3
-	want := []string{"wire reads 5 fields of Action; move it, or the part that reads them, to a method of Action"}
+	want := []string{"wire reads 5 fields of Track; move it, or the part that reads them, to a method of Track"}
 	if got := messages(featureenvy.New(s), analysistest.TestData(), "skip"); !slices.Equal(got, want) {
 		t.Errorf("messages = %q, want %q", got, want)
 	}
@@ -101,7 +101,7 @@ func TestNew_MaxProviders_ReportsFunctionsReadingMoreTypes(t *testing.T) {
 	s.MinTargetShare = 0.25
 	want := []string{
 		"spread reads 2 fields of Note; move it, or the part that reads them, to a method of Note",
-		"wire reads 5 fields of Action; move it, or the part that reads them, to a method of Action",
+		"wire reads 5 fields of Track; move it, or the part that reads them, to a method of Track",
 	}
 	if got := messages(featureenvy.New(s), analysistest.TestData(), "skip"); !slices.Equal(got, want) {
 		t.Errorf("messages = %q, want %q", got, want)
@@ -165,10 +165,10 @@ func TestNew_ConversionsOn_ReportsConversionsWrittenOnce(t *testing.T) {
 	s := featureenvy.DefaultSettings()
 	s.Conversions = true
 	want := []string{
-		"add reads 5 fields of Line; move it, or the part that reads them, to a method of Line",
-		"export reads 5 fields of Line; move it, or the part that reads them, to a method of Line",
-		"keys reads 5 fields of Line; move it, or the part that reads them, to a method of Line",
-		"split reads 5 fields of Line; move it, or the part that reads them, to a method of Line",
+		"bill reads 5 fields of Entry; move it, or the part that reads them, to a method of Entry",
+		"export reads 5 fields of Entry; move it, or the part that reads them, to a method of Entry",
+		"keys reads 5 fields of Entry; move it, or the part that reads them, to a method of Entry",
+		"split reads 5 fields of Entry; move it, or the part that reads them, to a method of Entry",
 	}
 	if got := messages(featureenvy.New(s), analysistest.TestData(), "duplicated"); !slices.Equal(got, want) {
 		t.Errorf("messages = %q, want %q", got, want)

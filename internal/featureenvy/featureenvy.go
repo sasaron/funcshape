@@ -317,7 +317,7 @@ func (u *usage) literal(pass *analysis.Pass, n *ast.CompositeLit) {
 }
 
 // call records the arguments of a call to the module's own function or method that are a field as it is, as
-// in check.Field("sku_id", in.SKUID) or deps.Store.Save(ctx, deps.Clock.Now()). A call to the standard library,
+// in check.Field("user_id", in.UserID) or deps.Store.Save(ctx, deps.Clock.Now()). A call to the standard library,
 // such as strings.TrimSpace(r.Kind), computes with the value, as built-in functions and conversions do, so its
 // arguments are left out.
 func (u usage) call(pass *analysis.Pass, n *ast.CallExpr) {

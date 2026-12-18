@@ -2,50 +2,50 @@ package writes
 
 import "slices"
 
-type Action struct {
-	Kind     string
-	SKUID    string
-	SKUCode  string
-	LotID    string
-	Location string
-	Quantity int64
-	Notes    []string
+type Track struct {
+	State  string
+	ID     string
+	Title  string
+	Artist string
+	Album  string
+	Plays  int64
+	Notes  []string
 }
 
-// fill sets the fields of Action and reads none: filling a struct is not envying it.
-func fill(a *Action, kind, sku, code, lot, loc string) {
-	a.Kind = kind
-	a.SKUID = sku
-	a.SKUCode = code
-	a.LotID = lot
-	a.Location = loc
-	a.Quantity++
-	a.Notes = append(a.Notes, "filled")
+// fill sets the fields of Track and reads none: filling a struct is not envying it.
+func fill(t *Track, state, id, title, artist, album string) {
+	t.State = state
+	t.ID = id
+	t.Title = title
+	t.Artist = artist
+	t.Album = album
+	t.Plays++
+	t.Notes = append(t.Notes, "filled")
 }
 
-// sorted reads Action only inside the comparator, which belongs beside the sort.
-func sorted(actions []Action) []Action {
-	return slices.SortedFunc(slices.Values(actions), func(x, y Action) int {
-		if x.Kind != y.Kind || x.SKUID != y.SKUID || x.SKUCode != y.SKUCode || x.LotID != y.LotID {
+// sorted reads Track only inside the comparator, which belongs beside the sort.
+func sorted(tracks []Track) []Track {
+	return slices.SortedFunc(slices.Values(tracks), func(x, y Track) int {
+		if x.State != y.State || x.ID != y.ID || x.Title != y.Title || x.Artist != y.Artist {
 			return 1
 		}
-		return len(x.Location) - len(y.Location)
+		return len(x.Album) - len(y.Album)
 	})
 }
 
-// key has a type parameter of its own, so it cannot become a method of Action.
-func key[T ~string](a Action, prefix T) T {
-	return prefix + T(a.Kind+a.SKUID+a.SKUCode+a.LotID+a.Location)
+// key has a type parameter of its own, so it cannot become a method of Track.
+func key[T ~string](t Track, prefix T) T {
+	return prefix + T(t.State+t.ID+t.Title+t.Artist+t.Album)
 }
 
 // written still counts the fields it reads on the right-hand side.
-func written(a *Action) { // want `^written reads 5 fields of Action; move it, or the part that reads them, to a method of Action$`
-	a.Notes[0] = a.Kind + a.SKUID + a.SKUCode + a.LotID + a.Location
+func written(t *Track) { // want `^written reads 5 fields of Track; move it, or the part that reads them, to a method of Track$`
+	t.Notes[0] = t.State + t.ID + t.Title + t.Artist + t.Album
 }
 
-// held reads Action in the predicate of slices.ContainsFunc, which is part of what it does.
-func held(actions []Action, sku string) bool { // want `^held reads 5 fields of Action; move it, or the part that reads them, to a method of Action$`
-	return slices.ContainsFunc(actions, func(a Action) bool {
-		return a.SKUID == sku && a.Kind == "hold" && a.SKUCode != "" && a.LotID != "" && a.Location != ""
+// queued reads Track in the predicate of slices.ContainsFunc, which is part of what it does.
+func queued(tracks []Track, id string) bool { // want `^queued reads 5 fields of Track; move it, or the part that reads them, to a method of Track$`
+	return slices.ContainsFunc(tracks, func(t Track) bool {
+		return t.ID == id && t.State == "queued" && t.Title != "" && t.Artist != "" && t.Album != ""
 	})
 }

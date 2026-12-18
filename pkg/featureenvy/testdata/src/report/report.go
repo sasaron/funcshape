@@ -1,43 +1,43 @@
 package report
 
-type Action struct {
-	Kind     string
-	SKUID    string
-	SKUCode  string
-	LotID    string
-	Location string
-	Quantity int64
+type Track struct {
+	State  string
+	ID     string
+	Title  string
+	Artist string
+	Album  string
+	Plays  int64
 }
 
-type Moved struct {
-	SKUID    string
-	SKUCode  string
-	LotID    string
-	Quantity int64
+type Played struct {
+	ID     string
+	Title  string
+	Artist string
+	Plays  int64
 }
 
-type List struct {
-	Actions []Action
-	Done    bool
+type Playlist struct {
+	Tracks []Track
+	Shared bool
 }
 
-func (l List) Unplaced() []Moved { // want `^Unplaced reads 5 fields of Action and 1 of List; move it, or the part that reads them, to a method of Action$`
-	var out []Moved
-	for _, a := range l.Actions {
-		if a.Kind == "pick" {
-			out = append(out, Moved{SKUID: a.SKUID, SKUCode: a.SKUCode, LotID: a.LotID, Quantity: a.Quantity})
+func (p Playlist) Skipped() []Played { // want `^Skipped reads 5 fields of Track and 1 of Playlist; move it, or the part that reads them, to a method of Track$`
+	var out []Played
+	for _, t := range p.Tracks {
+		if t.State == "skipped" {
+			out = append(out, Played{ID: t.ID, Title: t.Title, Artist: t.Artist, Plays: t.Plays})
 		}
 	}
 	return out
 }
 
-// last builds a Moved from an Action too: reading 3 fields it is not reported, but it makes the conversion in
-// Unplaced one written twice.
-func last(l List) Moved {
-	a := l.Actions[len(l.Actions)-1]
-	return Moved{SKUID: a.SKUID, LotID: a.LotID, Quantity: a.Quantity}
+// last builds a Played from a Track too: reading 3 fields it is not reported, but it makes the conversion in
+// Skipped one written twice.
+func last(p Playlist) Played {
+	t := p.Tracks[len(p.Tracks)-1]
+	return Played{ID: t.ID, Artist: t.Artist, Plays: t.Plays}
 }
 
-func describe(a Action) string { // want `^describe reads 5 fields of Action; move it, or the part that reads them, to a method of Action$`
-	return a.Kind + a.SKUID + a.SKUCode + a.LotID + a.Location
+func describe(t Track) string { // want `^describe reads 5 fields of Track; move it, or the part that reads them, to a method of Track$`
+	return t.State + t.ID + t.Title + t.Artist + t.Album
 }
