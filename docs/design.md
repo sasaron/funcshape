@@ -134,6 +134,7 @@ A conversion into another type of the same package is reported only once the pac
 - featureenvy excluding functions by the layer their package is in, such as `store` or `handler`. Rejected: it depends on one code base's names; the package of `T` and the literals of another package's types find the same functions.
 - featureenvy reporting types of other packages of the module by default. Rejected: the fix needs a method in that package, and most such functions convert between layers on purpose.
 - A `lockonly` analyzer that guesses lock functions by name. Not included: it depends on one code base's naming of transactions and lock methods, which a general analyzer can only guess.
+- Offering wholeguard's fix on the hand-written source of a file cmd/cgo translated. Not possible for now: `-fix` of `golang.org/x/tools` v0.52.0 reads only the files of the pass, which are the translated ones, so it skips an edit to the source and exits with an error (`internal/analysis/driverutil/readfile.go`), and golangci-lint v2.16.0 drops fixes on cgo files (`pkg/goanalysis/runners.go`).
 
 ## Risks and open questions
 

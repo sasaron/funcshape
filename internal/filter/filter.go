@@ -61,7 +61,7 @@ func (f *File) Report(pass *analysis.Pass, d analysis.Diagnostic) {
 		}
 	}
 	if f.translated {
-		// A fix would edit the translated text, not the source.
+		// Neither -fix of x/tools nor golangci-lint applies an edit to the source of a translated file.
 		d.SuggestedFixes = nil
 	}
 	pass.Report(d)
