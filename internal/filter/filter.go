@@ -21,23 +21,24 @@ type Options struct {
 // File is a file the analyzer should inspect.
 type File struct {
 	*ast.File
-	// Cgo marks a file cmd/cgo translated from hand-written source: positions map back to that source, its text does not.
-	Cgo    bool
-	ranges []lineRange
+	// translated marks a file cmd/cgo translated from hand-written source: positions map back to that source, its text does not.
+	translated bool
+	ranges     []lineRange
 }
 
 // Files returns the package's files without generated ones, and without _test.go unless opts.Tests.
 func Files(pass *analysis.Pass, name string, opts Options) []*File {
 	var files []*File
 	for _, f := range pass.Files {
-		if Generated(pass.Fset, f) {
+		translated := isCgo(pass.Fset, f)
+		if generated(f, translated) {
 			continue
 		}
 		filename := pass.Fset.Position(f.Package).Filename
 		if !opts.Tests && strings.HasSuffix(filename, "_test.go") {
 			continue
 		}
-		file := &File{File: f, Cgo: isCgo(pass.Fset, f)}
+		file := &File{File: f, translated: translated}
 		if opts.Nolint {
 			file.ranges = suppressedRanges(pass.Fset, f, name)
 		}
@@ -48,19 +49,20 @@ func Files(pass *analysis.Pass, name string, opts Options) []*File {
 
 // Generated reports whether f is generated, which a file cmd/cgo translated from hand-written source is not.
 func Generated(fset *token.FileSet, f *ast.File) bool {
-	if isCgo(fset, f) {
-		return generated(f)
-	}
-	return ast.IsGenerated(f)
+	return generated(f, isCgo(fset, f))
 }
 
-// Report reports d unless a //nolint comment in f covers its line.
+// Report reports d unless a //nolint comment in f covers its line, without fixes in a file cmd/cgo translated.
 func (f *File) Report(pass *analysis.Pass, d analysis.Diagnostic) {
 	line := pass.Fset.Position(d.Pos).Line
 	for _, r := range f.ranges {
 		if r.from <= line && line <= r.to {
 			return
 		}
+	}
+	if f.translated {
+		// A fix would edit the translated text, not the source.
+		d.SuggestedFixes = nil
 	}
 	pass.Report(d)
 }
@@ -76,8 +78,11 @@ func isCgo(fset *token.FileSet, f *ast.File) bool {
 	return fset.PositionFor(f.Package, false).Filename != fset.Position(f.Package).Filename
 }
 
-// generated is ast.IsGenerated without the header cmd/cgo adds to every file it translates.
-func generated(f *ast.File) bool {
+// generated is ast.IsGenerated, without the header cmd/cgo adds when f is translated.
+func generated(f *ast.File, translated bool) bool {
+	if !translated {
+		return ast.IsGenerated(f)
+	}
 	for _, g := range f.Comments {
 		if g.Pos() >= f.Package {
 			return false
