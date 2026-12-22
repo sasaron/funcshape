@@ -108,8 +108,7 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 		End:     ifStmt.Body.Lbrace,
 		Message: "the whole function body is wrapped in an if statement; invert the condition and return early",
 	}
-	// The source of a cgo file is the translated one, so a fix would rewrite the wrong text.
-	if fix, ok := suggestFix(pass, f, ftype, ifStmt, ret); ok && !f.Cgo {
+	if fix, ok := suggestFix(pass, f, ftype, ifStmt, ret); ok {
 		d.SuggestedFixes = []analysis.SuggestedFix{fix}
 	}
 	f.Report(pass, d)
@@ -456,8 +455,28 @@ func isFloat(pass *analysis.Pass, e ast.Expr) bool {
 	if t == nil {
 		return true
 	}
-	b, ok := t.Underlying().(*types.Basic)
-	return ok && b.Info()&(types.IsFloat|types.IsComplex) != 0
+	return mayBeFloat(t)
+}
+
+// mayBeFloat also looks through the constraint of a type parameter.
+func mayBeFloat(t types.Type) bool {
+	switch t := t.Underlying().(type) {
+	case *types.Basic:
+		return t.Info()&(types.IsFloat|types.IsComplex) != 0
+	case *types.Interface:
+		for e := range t.EmbeddedTypes() {
+			if mayBeFloat(e) {
+				return true
+			}
+		}
+	case *types.Union:
+		for term := range t.Terms() {
+			if mayBeFloat(term.Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func wrap(s string, prec, limit int) string {

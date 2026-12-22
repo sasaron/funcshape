@@ -38,6 +38,10 @@ func TestAnalyzer_SignatureSetFromOutside_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "fixed")
 }
 
+func TestAnalyzer_InstanceImplementingInterface_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "genericfixed")
+}
+
 func TestAnalyzer_TypeInGeneratedFile_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "generated")
 }
@@ -54,6 +58,26 @@ func TestAnalyzer_TypeOfAnotherPackage_NoReport(t *testing.T) {
 	if got := messages(featureenvy.Analyzer, filepath.Join(analysistest.TestData(), "mod"), "./use"); len(got) != 0 {
 		t.Errorf("messages = %q, want none", got)
 	}
+}
+
+// Map iteration picked the type before, so one run could pass by chance.
+func TestAnalyzer_SameNameInAnotherPackage_ReportsOwnTypeEveryRun(t *testing.T) {
+	results := analysistest.Run(t, filepath.Join(analysistest.TestData(), "mod"), featureenvy.Analyzer, "./samename")
+	pass := results[0].Pass
+	got := 0
+	pass.Report = func(analysis.Diagnostic) { got++ }
+	for range 50 {
+		if _, err := featureenvy.Analyzer.Run(pass); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got != 50 {
+		t.Errorf("reports in 50 runs = %d, want 50", got)
+	}
+}
+
+func TestAnalyzer_FieldsOfTwoInstances_CountedOnce(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "instances")
 }
 
 func TestNew_OtherPackages_ReportsTypesOfTheModule(t *testing.T) {

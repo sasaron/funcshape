@@ -47,7 +47,7 @@ Not reported:
 - an `if` body that ends with its own `return` or a call to the built-in `panic` while the final `return` calls a function: the `if` handles one case and the final `return` the other, as in `if src != nil { ...; return b, nil }; return os.ReadFile(name)`
 - a function without a final `return`, where the `if` is the last statement (revive's `early-return` with `allowJump` covers that)
 
-The fix negates the condition, copies the final `return` into the new `if`, and moves the body out one level. A comparison of floating-point or complex values is negated as `!(x > 0)`, because `x <= 0` differs for NaN. A line comment after the `{` moves to the top of the body, which it describes; a `//nolint` comment stays on the `if` line. When the body ends with `return` or a call to the built-in `panic`, the final `return` is dropped.
+The fix negates the condition, copies the final `return` into the new `if`, and moves the body out one level. A comparison of floating-point or complex values, or of a type parameter that allows them, is negated as `!(x > 0)`, because `x <= 0` differs for NaN. A line comment after the `{` moves to the top of the body, which it describes; a `//nolint` comment stays on the `if` line. When the body ends with `return` or a call to the built-in `panic`, the final `return` is dropped.
 
 The report has no fix when:
 
@@ -99,6 +99,7 @@ _, err := InTx(ctx, func(tx Tx) (struct{}, error) { return struct{}{}, save(tx) 
 Not reported:
 
 - a method that implements an interface with that method, for its receiver or for a type of the package that embeds the receiver. The interfaces are those named in the package and in the packages it imports directly, those written in its code, and the parameter and result types of the functions it calls, which reaches interfaces of indirect imports and of inferred type arguments
+- a method that a type argument needs for its constraint, as `F[int]` needs `Do` in `run[int](F[int]{})` with `func run[T any, X Doer[T]](x X)`
 - a function the package uses as a value, such as `InTx(ctx, save)`: where it is passed fixes its signature
 - a named empty struct type such as `type Done struct{}`
 - functions listed in `exclude`
@@ -163,7 +164,7 @@ The fix is Move Method when the whole function is about `T`, and Extract Method 
 - a constructor, named `New`, `NewX` or `newX`: taking its parameters as a struct is Introduce Parameter Object, not envy
 - a comparator, a function of two `T` that returns an `int` or a `bool`, as `slices.SortFunc` and `slices.EqualFunc` take: it belongs beside the sort
 - a function with type parameters of its own: Go methods take none, so it cannot move to `T`
-- a function whose signature is fixed from outside, found as in unitresult: a method that implements an interface, or a function the package uses as a value
+- a function whose signature is fixed from outside, found as in unitresult: a method that implements an interface or that a type argument needs for its constraint, or a function the package uses as a value
 - a function literal
 
 A function that converts `T` into another type of the same package, with half or more of its reads of `T`'s fields going into that type's composite literals, is reported only when the package builds that type from `T`'s fields in two places or more, as in the example: extracting the conversion removes the duplication. Each composite literal that reads two fields of `T` or more counts, in the same function or in others. A conversion written once is skipped, since it is usually best kept where it is. A type declared inside a function, such as a map key, is not counted as a conversion. With `conversions: true`, a conversion written once is reported too.

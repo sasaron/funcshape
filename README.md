@@ -5,7 +5,7 @@
 [![ci](https://img.shields.io/github/actions/workflow/status/sasaron/funcshape/ci.yml?branch=main&label=ci&logo=github)](https://github.com/sasaron/funcshape/actions/workflows/ci.yml)
 [![openssf scorecard](https://api.scorecard.dev/projects/github.com/sasaron/funcshape/badge)](https://scorecard.dev/viewer/?uri=github.com/sasaron/funcshape)
 
-funcshape reports five function shapes that existing linters do not:
+funcshape reports four function shapes that existing linters do not:
 
 | Analyzer | Reports | Fix |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ version: v2.16.0
 plugins:
   - module: github.com/sasaron/funcshape
     import: github.com/sasaron/funcshape/pkg/plugin
-    version: v0.1.1
+    version: v0.4.0
 ```
 
 and enable them by name in `.golangci.yml`:
