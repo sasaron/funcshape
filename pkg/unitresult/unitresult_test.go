@@ -24,6 +24,26 @@ func TestAnalyzer_GenericReceiverImplementingInstance_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "generic")
 }
 
+func TestAnalyzer_ConstraintOfGenericFunction_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "constraintfunc")
+}
+
+func TestAnalyzer_ConstraintOfGenericType_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "constrainttype")
+}
+
+func TestAnalyzer_ConstraintOfAnotherPackage_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "constraintdep")
+}
+
+func TestAnalyzer_ConstraintOnNonGenericReceiver_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "constraintplain")
+}
+
+func TestAnalyzer_MethodNoConstraintNeeds_Reports(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "constraintother")
+}
+
 func TestAnalyzer_NolintComment_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "nolint")
 }

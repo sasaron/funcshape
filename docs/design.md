@@ -93,6 +93,7 @@ For each function declaration and literal with named results, it walks the body 
 For each `FuncDecl` it checks that the signature's results are an unnamed empty struct and `error`. It skips:
 
 - methods for which `types.Implements(T or *T, I)` holds for an interface `I` with a method of that name, where `T` is the receiver's type or a type of the package whose method set resolves the name to this method through embedding (`types.LookupFieldOrMethod`), or an instance of either that the package uses, and `I` is a non-generic interface named in the package or its direct imports, an interface type recorded in `TypesInfo.Types`, or a parameter or result type of a signature in `TypesInfo.Types` or `TypesInfo.Instances` (which reaches indirect imports and inferred type arguments);
+- methods a type argument needs for its constraint: for each instance in `TypesInfo.Instances`, the methods of each type parameter's constraint, looked up on the type argument. The constraint itself is recorded as `Doer[T]`, never as the `Doer[int]` the argument satisfies;
 - functions referenced other than as a call's callee, found from `TypesInfo.Uses`;
 - entries of `exclude`, matched as `F`, `T.M`, `path.F` or `path.T.M`.
 

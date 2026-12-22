@@ -1,5 +1,5 @@
 // Package fixedsig finds functions whose signature is fixed from outside: methods that implement an
-// interface the package reaches, and functions the package uses as values.
+// interface the package reaches or satisfy a constraint in it, and functions the package uses as values.
 package fixedsig
 
 import (
@@ -15,17 +15,19 @@ type Set struct {
 	ifaces    []*types.Interface
 	instances map[*types.TypeName][]types.Type
 	values    map[types.Object]bool
+	// constrained holds the methods type arguments of the package need for a constraint.
+	constrained map[types.Object]bool
 }
 
 // New collects the interfaces and function values of the package.
 func New(pass *analysis.Pass) *Set {
 	c := collect(pass)
-	return &Set{pass: pass, ifaces: c.ifaces, instances: c.instances, values: funcValues(pass)}
+	return &Set{pass: pass, ifaces: c.ifaces, instances: c.instances, values: funcValues(pass), constrained: constraintMethods(pass)}
 }
 
-// Fixed reports whether fn's signature is set by an interface it implements or by where it is passed.
+// Fixed reports whether fn's signature is set by an interface it implements, by a constraint or by where it is passed.
 func (s *Set) Fixed(fn *types.Func) bool {
-	return s.values[fn] || s.implementsInterface(fn)
+	return s.values[fn] || s.constrained[fn] || s.implementsInterface(fn)
 }
 
 func collect(pass *analysis.Pass) collector {
@@ -151,6 +153,31 @@ func hasMethod(it *types.Interface, name string) (*types.Func, bool) {
 		}
 	}
 	return nil, false
+}
+
+// A constraint such as Doer[T] is recorded with its type parameters, not as the Doer[int] a type argument satisfies,
+// so the methods are looked up on the type argument.
+func constraintMethods(pass *analysis.Pass) map[types.Object]bool {
+	methods := map[types.Object]bool{}
+	for id, inst := range pass.TypesInfo.Instances {
+		generic, ok := pass.TypesInfo.Uses[id].Type().(interface{ TypeParams() *types.TypeParamList })
+		if !ok {
+			continue
+		}
+		for i := range generic.TypeParams().Len() {
+			constraint, ok := generic.TypeParams().At(i).Constraint().Underlying().(*types.Interface)
+			if !ok {
+				continue
+			}
+			for m := range constraint.Methods() {
+				obj, _, _ := types.LookupFieldOrMethod(inst.TypeArgs.At(i), true, m.Pkg(), m.Name())
+				if fn, ok := obj.(*types.Func); ok {
+					methods[fn.Origin()] = true
+				}
+			}
+		}
+	}
+	return methods
 }
 
 // Where a function is passed as a value, the receiving parameter fixes its signature.
