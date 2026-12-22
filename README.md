@@ -57,7 +57,7 @@ version: v2.16.0
 plugins:
   - module: github.com/sasaron/funcshape
     import: github.com/sasaron/funcshape/pkg/plugin
-    version: v0.5.0
+    version: latest
 ```
 
 and enable them by name in `.golangci.yml`:
