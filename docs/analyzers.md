@@ -167,3 +167,40 @@ The fix is Move Method when the whole function is about `T`, and Extract Method 
 - a function literal
 
 A function that converts `T` into another type of the same package, with half or more of its reads of `T`'s fields going into that type's composite literals, is reported only when the package builds that type from `T`'s fields in two places or more, as in the example: extracting the conversion removes the duplication. Each composite literal that reads two fields of `T` or more counts, in the same function or in others. A conversion written once is skipped, since it is usually best kept where it is. A type declared inside a function, such as a map key, is not counted as a conversion. With `conversions: true`, a conversion written once is reported too.
+
+## branchtail
+
+Reports an `if`/`else` chain that ends in `else`, or a `switch` or type switch with a `default`, whose every branch ends in the same statement or statements. Repeated in each branch, the statement hides what the branches do differently, and a change to one copy can miss the others. The report is at the `if` or `switch`.
+
+```go
+// reported: every branch of the if ends in the same statement; move it after the if
+if l.tail == nil {
+	l.head = it
+	l.tail = it
+} else {
+	l.tail.next = it
+	l.tail = it
+}
+
+// instead
+if l.tail == nil {
+	l.head = it
+} else {
+	l.tail.next = it
+}
+l.tail = it
+```
+
+Two statements are the same when they are written the same and every name in them refers to the same declaration. Only assignments with `=` or an operator, `++` and `--`, calls, channel receives and sends, `defer` and `go` count.
+
+Not reported:
+
+- a `return`, `break`, `continue`, `goto` or call to the built-in `panic`: Go code returns from the branch that is done
+- an `if`, `for`, `switch` or `select` at the end of the branches, such as `if err != nil { return err }`: an error is checked beside the call that returned it
+- a statement that uses a variable declared in the branch, or in the `if` or `switch` itself: it is out of scope after it
+- a statement with a function literal, which is not compared
+- a chain without a final `else`, or a `switch` without `default`: the statement does not run in every case
+- a `switch` that a `break` leaves: the `break` skips the statement
+- branches that are the same as a whole (revive's `identical-branches` and gocritic's `dupBranchBody` cover those)
+
+There is no fix: comments around the statement may describe one branch or all of them.

@@ -39,6 +39,12 @@ Every setting is a flag of the command, prefixed with the analyzer's name (`-who
 | `other-packages` | false | also report types declared in other packages of the module |
 | `tests` | false | include `_test.go` files |
 
+### branchtail
+
+| Setting | Default | |
+| --- | --- | --- |
+| `tests` | false | include `_test.go` files |
+
 `nolint` (default true) makes the analyzer itself drop diagnostics under `//nolint` comments. The plugin sets it to false, because golangci-lint applies `//nolint` itself.
 
 ## Command
@@ -96,6 +102,8 @@ linters:
         settings:
           min-foreign-fields: 5
 ```
+
+branchtail is enabled the same way, from the first release after v0.4.0.
 
 An unknown key under `settings` stops golangci-lint with an error. `golangci-lint run --fix` applies wholeguard's fix.
 

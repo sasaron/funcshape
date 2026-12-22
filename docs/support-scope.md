@@ -16,6 +16,7 @@ The current analyzers have the limits below:
 - namedshadow reports a shadow that is returned explicitly even when nothing in the function reads the named result, such as a deferred function. Such code behaves correctly until one is added. A shadow that reaches the results only through another variable or a field is not reported without `unused`.
 - wholeguard's fix is tested on sources with LF line endings only.
 - featureenvy reports a function that converts a type into another type of its own package only when the package writes that conversion in two places or more, counting composite literals that read two fields of the type or more; it does not tell two such literals that build different parts apart. It does not count accessor methods as field reads.
+- branchtail compares statements as they are written: `n++` and `n += 1` are different to it. It reports only statements that end every branch, not those that start every branch or end most of them.
 - The plugin is built and tested with golangci-lint v2.15.0 and v2.16.0, and the analyzers with Go 1.26 and `golang.org/x/tools` v0.52.0.
 
 ## Division of labor with existing linters
@@ -25,12 +26,13 @@ The current analyzers have the limits below:
 | `if c { ... } else { return }` and the other `else` shapes | revive [`early-return`](https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#early-return), [`indent-error-flow`](https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#indent-error-flow), [`superfluous-else`](https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#superfluous-else) |
 | `if c { ... }` as the last statement of a block | revive `early-return` with `allowJump` |
 | deeply nested `if` | [nestif](https://github.com/nakabonne/nestif) |
+| branches that are the same as a whole | revive [`identical-branches`](https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#identical-branches), gocritic [`dupBranchBody`](https://go-critic.com/overview.html#dupbranchbody) |
 | any shadowed variable | govet [`shadow`](https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/shadow) |
 | unused parameters, parameters that always get the same value | [unparam](https://github.com/mvdan/unparam), revive [`unused-parameter`](https://github.com/mgechev/revive/blob/master/RULES_DESCRIPTIONS.md#unused-parameter) |
 | struct fields no code uses, writes no one reads | staticcheck `unused` (U1000), govet [`unusedwrite`](https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/unusedwrite) |
 | long or complex functions | [funlen](https://github.com/ultraware/funlen), [gocognit](https://github.com/uudashr/gocognit), [cyclop](https://github.com/bkielbasa/cyclop) |
 
-wholeguard covers the `if` without `else` that encloses the whole body and is followed by a `return`: `early-return` reports an `if` without `else` only when it is the last statement of its block (revive v1.17.1). namedshadow narrows govet's `shadow` to named results, where a shadow decides whether a deferred function reading the result sees the error. featureenvy counts the fields a function reads by the type that declares them, which none of the linters above does.
+wholeguard covers the `if` without `else` that encloses the whole body and is followed by a `return`: `early-return` reports an `if` without `else` only when it is the last statement of its block (revive v1.17.1). namedshadow narrows govet's `shadow` to named results, where a shadow decides whether a deferred function reading the result sees the error. featureenvy counts the fields a function reads by the type that declares them, which none of the linters above does. branchtail compares the ends of branches that differ before them.
 
 ## Out of scope
 
@@ -46,11 +48,13 @@ A rule that depends on one code base's naming, such as "a function named `lock*`
 
 Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/measure.sh) on Go 1.27.3 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages):
 
-| | wholeguard | namedshadow | unitresult | featureenvy |
-| --- | --- | --- | --- | --- |
-| standard library | 13 | 198 | 0 | 102 |
-| `k8s.io/client-go` | 7 | 6 | 0 | 13 |
+| | wholeguard | namedshadow | unitresult | featureenvy | branchtail |
+| --- | --- | --- | --- | --- | --- |
+| standard library | 13 | 198 | 0 | 102 | 8 |
+| `k8s.io/client-go` | 7 | 6 | 0 | 13 | 0 |
 
 Read on the standard library: of wholeguard's 13 reports, 11 wrap the function's work in `x != nil`, `len(x) > 0` or `s != ""`, and 2 are lazy initializations (`if f.cache == nil { ...build...; f.cache = v }; return f.cache`), which the fix turns into an early return of the cached value. 7 of the 13 come with a fix; for the other 6 the fix is withheld by the cases in [analyzers.md](analyzers.md). namedshadow's reports, in a sample of every 20th, are all `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly; they behave correctly today and change behavior only once a deferred function reads `err`. No code in either returns `(struct{}, error)`.
 
 featureenvy's 102 reports in the standard library are 30 under `runtime`, which works on the fields of `mspan`, `mheap`, `sudog` and the like from functions that are not their methods, and the rest spread over `crypto`, `net`, `go` and others; in `k8s.io/client-go`, 8 of the 13 read a configuration struct (`Config`, `TLSConfig`, `TLSClientConfig`) to build something from it. They were counted, not each read.
+
+branchtail's 8 reports in the standard library were all read: in each, the statement can move after the `if` without a change in behavior. In 7 of them, such as `prev = nil` in `go/printer`, that leaves only what the branches do differently; in the other, in `math/big`'s assembly generator, the statement is one line of a listing and reads as well where it is.

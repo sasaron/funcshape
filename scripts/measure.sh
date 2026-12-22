@@ -20,7 +20,7 @@ git clone --quiet --depth 1 --branch "$tag" https://github.com/kubernetes/client
 
 # measure <name> <dir> <pattern>
 measure() {
-	for a in wholeguard namedshadow unitresult featureenvy; do
+	for a in wholeguard namedshadow unitresult featureenvy branchtail; do
 		(cd "$2" && "$work/funcshape" "-$a" "$3" >"$out/$1-$a.txt" 2>&1) || {
 			# 3 means it reported something; any other status would count a failure as few or no reports.
 			status=$?

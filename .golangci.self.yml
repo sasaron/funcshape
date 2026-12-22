@@ -6,6 +6,7 @@ linters:
     - namedshadow
     - unitresult
     - featureenvy
+    - branchtail
   settings:
     custom:
       wholeguard:
@@ -20,3 +21,6 @@ linters:
       featureenvy:
         type: module
         description: reports functions that read the fields of one other type more than their own
+      branchtail:
+        type: module
+        description: reports if and switch statements whose every branch ends in the same statement

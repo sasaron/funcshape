@@ -9,6 +9,7 @@ import (
 	"github.com/golangci/plugin-module-register/register"
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/sasaron/funcshape/internal/branchtail"
 	"github.com/sasaron/funcshape/internal/featureenvy"
 	"github.com/sasaron/funcshape/internal/namedshadow"
 	"github.com/sasaron/funcshape/internal/unitresult"
@@ -31,6 +32,10 @@ func init() {
 	register.Plugin("unitresult", newPlugin(unitresult.DefaultSettings, func(s unitresult.Settings) *analysis.Analyzer {
 		s.Nolint = false
 		return unitresult.New(s)
+	}))
+	register.Plugin("branchtail", newPlugin(branchtail.DefaultSettings, func(s branchtail.Settings) *analysis.Analyzer {
+		s.Nolint = false
+		return branchtail.New(s)
 	}))
 }
 
