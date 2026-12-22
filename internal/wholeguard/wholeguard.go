@@ -108,8 +108,7 @@ func check(pass *analysis.Pass, s *Settings, f *filter.File, ftype *ast.FuncType
 		End:     ifStmt.Body.Lbrace,
 		Message: "the whole function body is wrapped in an if statement; invert the condition and return early",
 	}
-	// The source of a cgo file is the translated one, so a fix would rewrite the wrong text.
-	if fix, ok := suggestFix(pass, f, ftype, ifStmt, ret); ok && !f.Cgo {
+	if fix, ok := suggestFix(pass, f, ftype, ifStmt, ret); ok {
 		d.SuggestedFixes = []analysis.SuggestedFix{fix}
 	}
 	f.Report(pass, d)

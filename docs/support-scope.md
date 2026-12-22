@@ -46,15 +46,15 @@ A rule that depends on one code base's naming, such as "a function named `lock*`
 
 ## Measured on other code
 
-Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/measure.sh) on Go 1.27.3 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages):
+Counts of reports with default settings, from [`scripts/measure.sh`](../scripts/measure.sh) on Go 1.27.5 and `k8s.io/client-go` v0.37.4 (`std` includes its `vendor` packages):
 
 | | wholeguard | namedshadow | unitresult | featureenvy | branchtail |
 | --- | --- | --- | --- | --- | --- |
-| standard library | 13 | 198 | 0 | 102 | 8 |
+| standard library | 13 | 198 | 0 | 103 | 8 |
 | `k8s.io/client-go` | 7 | 6 | 0 | 13 | 0 |
 
 Read on the standard library: of wholeguard's 13 reports, 11 wrap the function's work in `x != nil`, `len(x) > 0` or `s != ""`, and 2 are lazy initializations (`if f.cache == nil { ...build...; f.cache = v }; return f.cache`), which the fix turns into an early return of the cached value. 7 of the 13 come with a fix; for the other 6 the fix is withheld by the cases in [analyzers.md](analyzers.md). namedshadow's reports, in a sample of every 20th, are all `x, err := f()` or `if err := f(); err != nil` in an inner block that returns that `err` explicitly; they behave correctly today and change behavior only once a deferred function reads `err`. No code in either returns `(struct{}, error)`.
 
-featureenvy's 102 reports in the standard library are 30 under `runtime`, which works on the fields of `mspan`, `mheap`, `sudog` and the like from functions that are not their methods, and the rest spread over `crypto`, `net`, `go` and others; in `k8s.io/client-go`, 8 of the 13 read a configuration struct (`Config`, `TLSConfig`, `TLSClientConfig`) to build something from it. They were counted, not each read.
+featureenvy's 103 reports in the standard library are 30 under `runtime`, which works on the fields of `mspan`, `mheap`, `sudog` and the like from functions that are not their methods, and the rest spread over `crypto`, `net`, `go` and others; in `k8s.io/client-go`, 8 of the 13 read a configuration struct (`Config`, `TLSConfig`, `TLSClientConfig`) to build something from it. They were counted, not each read.
 
 branchtail's 8 reports in the standard library were all read: in each, the statement can move after the `if` without a change in behavior. In 7 of them, such as `prev = nil` in `go/printer`, that leaves only what the branches do differently; in the other, in `math/big`'s assembly generator, the statement is one line of a listing and reads as well where it is.
