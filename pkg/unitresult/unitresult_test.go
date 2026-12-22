@@ -20,6 +20,10 @@ func TestAnalyzer_InterfaceOfIndirectImport_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "indirect")
 }
 
+func TestAnalyzer_GenericReceiverImplementingInstance_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "generic")
+}
+
 func TestAnalyzer_NolintComment_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), unitresult.Analyzer, "nolint")
 }

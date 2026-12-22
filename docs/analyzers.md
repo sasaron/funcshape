@@ -47,7 +47,7 @@ Not reported:
 - an `if` body that ends with its own `return` or a call to the built-in `panic` while the final `return` calls a function: the `if` handles one case and the final `return` the other, as in `if src != nil { ...; return b, nil }; return os.ReadFile(name)`
 - a function without a final `return`, where the `if` is the last statement (revive's `early-return` with `allowJump` covers that)
 
-The fix negates the condition, copies the final `return` into the new `if`, and moves the body out one level. A comparison of floating-point or complex values is negated as `!(x > 0)`, because `x <= 0` differs for NaN. A line comment after the `{` moves to the top of the body, which it describes; a `//nolint` comment stays on the `if` line. When the body ends with `return` or a call to the built-in `panic`, the final `return` is dropped.
+The fix negates the condition, copies the final `return` into the new `if`, and moves the body out one level. A comparison of floating-point or complex values, or of a type parameter that allows them, is negated as `!(x > 0)`, because `x <= 0` differs for NaN. A line comment after the `{` moves to the top of the body, which it describes; a `//nolint` comment stays on the `if` line. When the body ends with `return` or a call to the built-in `panic`, the final `return` is dropped.
 
 The report has no fix when:
 

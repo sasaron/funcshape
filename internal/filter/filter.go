@@ -30,21 +30,28 @@ type File struct {
 func Files(pass *analysis.Pass, name string, opts Options) []*File {
 	var files []*File
 	for _, f := range pass.Files {
-		cgo := isCgo(pass.Fset, f)
-		if cgo && generated(f) || !cgo && ast.IsGenerated(f) {
+		if Generated(pass.Fset, f) {
 			continue
 		}
 		filename := pass.Fset.Position(f.Package).Filename
 		if !opts.Tests && strings.HasSuffix(filename, "_test.go") {
 			continue
 		}
-		file := &File{File: f, Cgo: cgo}
+		file := &File{File: f, Cgo: isCgo(pass.Fset, f)}
 		if opts.Nolint {
 			file.ranges = suppressedRanges(pass.Fset, f, name)
 		}
 		files = append(files, file)
 	}
 	return files
+}
+
+// Generated reports whether f is generated, which a file cmd/cgo translated from hand-written source is not.
+func Generated(fset *token.FileSet, f *ast.File) bool {
+	if isCgo(fset, f) {
+		return generated(f)
+	}
+	return ast.IsGenerated(f)
 }
 
 // Report reports d unless a //nolint comment in f covers its line.

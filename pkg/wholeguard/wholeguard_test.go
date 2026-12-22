@@ -80,6 +80,13 @@ func TestNew_AllConditions_ReportsAnyCondition(t *testing.T) {
 	assertGofmtFixes(t, results)
 }
 
+func TestNew_TypeParameterThatMayBeFloat_NegatesWithoutInverting(t *testing.T) {
+	s := wholeguard.DefaultSettings()
+	s.AllConditions = true
+	results := analysistest.RunWithSuggestedFixes(t, analysistest.TestData(), wholeguard.New(s), "typeparam")
+	assertGofmtFixes(t, results)
+}
+
 func TestNew_ShortStmts_ReportsShorterBodies(t *testing.T) {
 	s := wholeguard.DefaultSettings()
 	s.ShortStmts = 1

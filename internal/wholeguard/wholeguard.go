@@ -456,8 +456,28 @@ func isFloat(pass *analysis.Pass, e ast.Expr) bool {
 	if t == nil {
 		return true
 	}
-	b, ok := t.Underlying().(*types.Basic)
-	return ok && b.Info()&(types.IsFloat|types.IsComplex) != 0
+	return mayBeFloat(t)
+}
+
+// mayBeFloat also looks through the constraint of a type parameter.
+func mayBeFloat(t types.Type) bool {
+	switch t := t.Underlying().(type) {
+	case *types.Basic:
+		return t.Info()&(types.IsFloat|types.IsComplex) != 0
+	case *types.Interface:
+		for e := range t.EmbeddedTypes() {
+			if mayBeFloat(e) {
+				return true
+			}
+		}
+	case *types.Union:
+		for term := range t.Terms() {
+			if mayBeFloat(term.Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func wrap(s string, prec, limit int) string {

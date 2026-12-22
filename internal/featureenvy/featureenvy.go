@@ -118,7 +118,7 @@ func run(pass *analysis.Pass, s *Settings) {
 func generatedFiles(pass *analysis.Pass) map[*token.File]bool {
 	files := map[*token.File]bool{}
 	for _, f := range pass.Files {
-		if ast.IsGenerated(f) {
+		if filter.Generated(pass.Fset, f) {
 			files[pass.Fset.File(f.Pos())] = true
 		}
 	}
@@ -179,7 +179,7 @@ func (c *checker) count(lit *ast.CompositeLit) {
 			if read[from] == nil {
 				read[from] = map[types.Object]bool{}
 			}
-			read[from][s.Obj()] = true
+			read[from][origin(s.Obj())] = true
 		}
 		return true
 	})
@@ -257,6 +257,7 @@ type member struct {
 }
 
 type usage struct {
+	pkg *types.Package
 	// fields holds the fields read, by the type that declares them.
 	fields  map[*types.TypeName]map[types.Object]bool
 	touched map[member]bool
@@ -275,6 +276,7 @@ type usage struct {
 // touch says little about which of the module's types the function belongs to.
 func collect(pass *analysis.Pass, body *ast.BlockStmt) usage {
 	u := usage{
+		pkg:    pass.Pkg,
 		fields: map[*types.TypeName]map[types.Object]bool{}, touched: map[member]bool{}, reads: map[*types.TypeName][]token.Pos{},
 		passed: map[token.Pos]bool{}, local: map[*ast.CompositeLit]*types.TypeName{},
 	}
@@ -317,7 +319,7 @@ func (u *usage) literal(pass *analysis.Pass, n *ast.CompositeLit) {
 }
 
 // call records the arguments of a call to the module's own function or method that are a field as it is, as
-// in check.Field("user_id", in.UserID) or deps.Store.Save(ctx, deps.Clock.Now()). A call to the standard library,
+// in check.Field("user_id", in.UserID). A call to the standard library,
 // such as strings.TrimSpace(r.Kind), computes with the value, as built-in functions and conversions do, so its
 // arguments are left out.
 func (u usage) call(pass *analysis.Pass, n *ast.CallExpr) {
@@ -358,14 +360,14 @@ func (u usage) selector(pass *analysis.Pass, n *ast.SelectorExpr) {
 	if owner == nil || !sameModule(pass, owner.Pkg()) {
 		return
 	}
-	u.touched[member{owner: owner, obj: sel.Obj()}] = true
+	u.touched[member{owner: owner, obj: origin(sel.Obj())}] = true
 	if sel.Kind() != types.FieldVal {
 		return
 	}
 	if u.fields[owner] == nil {
 		u.fields[owner] = map[types.Object]bool{}
 	}
-	u.fields[owner][sel.Obj()] = true
+	u.fields[owner][origin(sel.Obj())] = true
 	u.reads[owner] = append(u.reads[owner], n.Pos())
 }
 
@@ -435,7 +437,7 @@ func appended(pass *analysis.Pass, e ast.Expr) *ast.SelectorExpr {
 }
 
 // target returns the type other than own whose fields the body reads most, with the fields read of every type
-// other than own (ATFD) and the number of those types (FDP). Ties go to the first name, so reports are stable.
+// other than own (ATFD) and the number of those types (FDP). Ties go as first orders them, so reports are stable.
 func (u usage) target(own *types.TypeName) (target *types.TypeName, foreign, providers int) {
 	for t, fields := range u.fields {
 		if t == own {
@@ -443,11 +445,22 @@ func (u usage) target(own *types.TypeName) (target *types.TypeName, foreign, pro
 		}
 		foreign += len(fields)
 		providers++
-		if target == nil || len(fields) > len(u.fields[target]) || len(fields) == len(u.fields[target]) && t.Name() < target.Name() {
+		if target == nil || len(fields) > len(u.fields[target]) || len(fields) == len(u.fields[target]) && u.first(t, target) {
 			target = t
 		}
 	}
 	return target, foreign, providers
+}
+
+// first orders types by name, then the package's own type, where a method can be added, before another package's.
+func (u usage) first(a, b *types.TypeName) bool {
+	if a.Name() != b.Name() {
+		return a.Name() < b.Name()
+	}
+	if a.Pkg() != b.Pkg() {
+		return a.Pkg() == u.pkg || b.Pkg() != u.pkg && a.Pkg().Path() < b.Pkg().Path()
+	}
+	return a.Pos() < b.Pos()
 }
 
 // share is the part of the touched members that t declares.
@@ -506,7 +519,7 @@ func (u usage) convertsLocally(t *types.TypeName) *types.TypeName {
 	}
 	var most *types.TypeName
 	for to, n := range by {
-		if most == nil || n > by[most] || (n == by[most] && to.Name() < most.Name()) {
+		if most == nil || n > by[most] || (n == by[most] && u.first(to, most)) {
 			most = to
 		}
 	}
@@ -579,6 +592,17 @@ func declaringType(sel *types.Selection) *types.TypeName {
 		t = st.Field(i).Type()
 	}
 	return namedOf(t)
+}
+
+// origin maps a member of an instance of a generic type to the declared one, so two instances share it.
+func origin(obj types.Object) types.Object {
+	switch obj := obj.(type) {
+	case *types.Var:
+		return obj.Origin()
+	case *types.Func:
+		return obj.Origin()
+	}
+	return obj
 }
 
 func namedOf(t types.Type) *types.TypeName {

@@ -54,7 +54,7 @@ version: v2.16.0
 plugins:
   - module: github.com/sasaron/funcshape
     import: github.com/sasaron/funcshape/pkg/plugin
-    version: v0.1.1
+    version: v0.4.0
 ```
 
 ```sh
