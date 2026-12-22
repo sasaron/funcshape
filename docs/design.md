@@ -2,18 +2,19 @@
 
 ## Background
 
-Four function shapes recur in Go code reviews and no common linter reports them.
+Five function shapes recur in Go code reviews and no common linter reports them.
 
 - A function whose whole body sits inside `if len(x) > 0 { ... }`, followed by `return`. revive's `early-return` reports `if`/`else` chains, and with `allowJump` an `if` that ends its block, but not an `if` followed by a `return` (revive v1.17.1, `internal/ifelse`).
 - `x, err := f()` in an inner scope of a function whose result is named `err`. govet's `shadow` reports it among every other shadowed variable, and is noisy enough that it is rarely enabled.
 - A named function returning `(struct{}, error)`, left over from moving the body of a callback for a generic helper (`InTx[T]`) into its own function.
 - A function that reads the fields of one other type more than its own, Feature Envy, often the same conversion written in several functions. reek (Ruby) and PMD's design rules (Java) report it; golangci-lint v2.16.0 has no linter that counts the fields a function reads by the type that declares them.
+- An `if` or `switch` whose every branch ends in the same statement. revive's `identical-branches` and gocritic's `dupBranchBody` compare whole branches only.
 
 ## Goals and scope
 
 Goals:
 
-- One analyzer per rule: `wholeguard`, `namedshadow`, `unitresult`, `featureenvy`.
+- One analyzer per rule: `wholeguard`, `namedshadow`, `unitresult`, `featureenvy`, `branchtail`.
 - Run them from a multichecker command and from golangci-lint as module plugins, with the same settings and the same `//nolint` rules.
 - Report at the place to change: the `if`, the `:=` identifier, the function name.
 - A suggested fix for `wholeguard`, formatted as gofmt would.
@@ -39,6 +40,7 @@ internal/wholeguard    the analyzers: Settings, DefaultSettings, New, Analyzer w
 internal/namedshadow
 internal/unitresult
 internal/featureenvy
+internal/branchtail
 internal/fixedsig       functions whose signature is fixed by an interface or by being passed as a value
 internal/plugin        one golangci-lint module plugin per analyzer
 pkg/<analyzer>         aliases and one-statement functions over internal/<analyzer>
@@ -123,6 +125,14 @@ Counting writes as reads makes a function that fills a struct look as if it envi
 
 A conversion into another type of the same package is reported only once the package writes it twice: written once, it is usually best kept where it is, and written twice, extracting it removes the duplication. Skipping every such conversion gives 101 on the standard library; counting those written twice brings back one, `testing`'s `testingSynctestTest`, which builds a child test's `common` from its parent's as `T.Run` does. `conversions: true` reports the 7 written once too. Types declared inside a function are not counted, since a map key built twice in one function is not a conversion.
 
+### branchtail
+
+For each `if` that is not another's `else if`, it takes the bodies of the chain, and for each `switch` and type switch the bodies of the clauses, when an `else` or a `default` makes one of them run. It counts the statements that end every body alike, from the last one up. Two statements are alike when walking them gives the same nodes, operators and literals, and every identifier the same `types.Object`: the text alone would match variables of the same name that each branch declares. A statement stops the count when an object it uses is declared inside the `if` or `switch`, or when it is not a simple statement.
+
+Only simple statements count because of what Go code does on purpose. A prototype that compared the text of any last statement gave 37 reports on the standard library; most of the others ended in `return` or `if err != nil { ... }`, where moving the statement out separates an error from the call that returned it. The rule here gives the counts in [support-scope.md](support-scope.md).
+
+A `switch` left by a `break`, unlabeled or with its label, is skipped, since the moved statement would run after the `break` too. An `if` needs no such check: a `break`, `continue`, `goto` or `return` in it also skips what follows it.
+
 ## Alternatives considered
 
 - Packages at the module root instead of `internal/` and `pkg/`. Rejected: `pkg/` stays a list of what callers may use, and the analyzers can change inside `internal/`.
@@ -134,6 +144,8 @@ A conversion into another type of the same package is reported only once the pac
 - featureenvy excluding functions by the layer their package is in, such as `store` or `handler`. Rejected: it depends on one code base's names; the package of `T` and the literals of another package's types find the same functions.
 - featureenvy reporting types of other packages of the module by default. Rejected: the fix needs a method in that package, and most such functions convert between layers on purpose.
 - A `lockonly` analyzer that guesses lock functions by name. Not included: it depends on one code base's naming of transactions and lock methods, which a general analyzer can only guess.
+- An analyzer for a variable declared before the only `if` body that uses it. Not kept: in 12 of the reports of a prototype on the standard library, 8 moves would have changed behavior, since the variable kept a value that the code in between changes.
+- Analyzers for `switch` statements repeated over the same constants, for parameters repeated across functions, and for calls given several fields of one value. Not kept: in samples of 12 reports each on the standard library, 9 or more were better left as they are, because the switches answered different questions, an interface or an API set the parameters, or the callee did not need the whole value.
 - Offering wholeguard's fix on the hand-written source of a file cmd/cgo translated. Not possible for now: `-fix` of `golang.org/x/tools` v0.52.0 reads only the files of the pass, which are the translated ones, so it skips an edit to the source and exits with an error (`internal/analysis/driverutil/readfile.go`), and golangci-lint v2.16.0 drops fixes on cgo files (`pkg/goanalysis/runners.go`).
 
 ## Risks and open questions
