@@ -38,6 +38,10 @@ func TestAnalyzer_SignatureSetFromOutside_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "fixed")
 }
 
+func TestAnalyzer_InstanceImplementingInterface_NoReport(t *testing.T) {
+	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "genericfixed")
+}
+
 func TestAnalyzer_TypeInGeneratedFile_NoReport(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), featureenvy.Analyzer, "generated")
 }
