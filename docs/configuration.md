@@ -60,7 +60,7 @@ version: v2.16.0
 plugins:
   - module: github.com/sasaron/funcshape
     import: github.com/sasaron/funcshape/pkg/plugin
-    version: v0.4.0
+    version: v0.5.0
 ```
 
 ```sh
@@ -78,6 +78,7 @@ linters:
     - namedshadow
     - unitresult
     - featureenvy
+    - branchtail
   settings:
     custom:
       wholeguard:
@@ -101,9 +102,10 @@ linters:
         description: reports functions that read the fields of one other type more than their own
         settings:
           min-foreign-fields: 5
+      branchtail:
+        type: module
+        description: reports if and switch statements whose every branch ends in the same statement
 ```
-
-branchtail is enabled the same way, from the first release after v0.4.0.
 
 An unknown key under `settings` stops golangci-lint with an error. `golangci-lint run --fix` applies wholeguard's fix.
 

@@ -57,7 +57,7 @@ version: v2.16.0
 plugins:
   - module: github.com/sasaron/funcshape
     import: github.com/sasaron/funcshape/pkg/plugin
-    version: v0.4.0
+    version: v0.5.0
 ```
 
 and enable them by name in `.golangci.yml`:
@@ -70,6 +70,7 @@ linters:
     - namedshadow
     - unitresult
     - featureenvy
+    - branchtail
   settings:
     custom:
       wholeguard:
@@ -79,6 +80,8 @@ linters:
       unitresult:
         type: module
       featureenvy:
+        type: module
+      branchtail:
         type: module
 ```
 
